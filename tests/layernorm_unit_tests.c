@@ -253,6 +253,82 @@ static int check_layer_norm_backward_known_answer(void) {
 }
 
 /**
+ * Computes, by central differences, the gradient of the sum of the outputs
+ * over each value of the input; the check is the test's fixed three values
+ * of a 3-feature LayerNorm.
+ *
+ * @param struct layer_norm *layer_norm
+ *   The LayerNorm.
+ * @param const double *input
+ *   The input vector, three values.
+ * @param double *numeric_d_input
+ *   The output, three gradient values.
+ */
+static void layer_norm_numeric_d_input(struct layer_norm *layer_norm, const double *input, double *numeric_d_input) {
+  for (int i = 0; i < 3; i++) {
+    double perturbed_input[3];
+    for (int k = 0; k < 3; k++) {
+      perturbed_input[k] = input[k];
+    }
+    perturbed_input[i] = input[i] + LAYER_NORM_TEST_FD_STEP;
+    double above = layer_norm_sum_objective(layer_norm, perturbed_input);
+    perturbed_input[i] = input[i] - LAYER_NORM_TEST_FD_STEP;
+    double below = layer_norm_sum_objective(layer_norm, perturbed_input);
+    numeric_d_input[i] = (above - below) / (2.0 * LAYER_NORM_TEST_FD_STEP);
+  }
+}
+
+/**
+ * Computes, by central differences, the gradient of the sum of the outputs
+ * over each gain value, perturbing and restoring it; the check is the test's
+ * fixed three values of a 3-feature LayerNorm.
+ *
+ * @param struct layer_norm *layer_norm
+ *   The LayerNorm.
+ * @param const double *input
+ *   The input vector, three values.
+ * @param double *numeric_d_gain
+ *   The output, three gradient values.
+ */
+static void layer_norm_numeric_d_gain(struct layer_norm *layer_norm, const double *input, double *numeric_d_gain) {
+  double *layer_gain = layer_norm_gain(layer_norm);
+  for (int k = 0; k < 3; k++) {
+    double original = layer_gain[k];
+    layer_gain[k] = original + LAYER_NORM_TEST_FD_STEP;
+    double above = layer_norm_sum_objective(layer_norm, input);
+    layer_gain[k] = original - LAYER_NORM_TEST_FD_STEP;
+    double below = layer_norm_sum_objective(layer_norm, input);
+    layer_gain[k] = original;
+    numeric_d_gain[k] = (above - below) / (2.0 * LAYER_NORM_TEST_FD_STEP);
+  }
+}
+
+/**
+ * Computes, by central differences, the gradient of the sum of the outputs
+ * over each shift value, perturbing and restoring it; the check is the test's
+ * fixed three values of a 3-feature LayerNorm.
+ *
+ * @param struct layer_norm *layer_norm
+ *   The LayerNorm.
+ * @param const double *input
+ *   The input vector, three values.
+ * @param double *numeric_d_shift
+ *   The output, three gradient values.
+ */
+static void layer_norm_numeric_d_shift(struct layer_norm *layer_norm, const double *input, double *numeric_d_shift) {
+  double *layer_shift = layer_norm_shift(layer_norm);
+  for (int k = 0; k < 3; k++) {
+    double original = layer_shift[k];
+    layer_shift[k] = original + LAYER_NORM_TEST_FD_STEP;
+    double above = layer_norm_sum_objective(layer_norm, input);
+    layer_shift[k] = original - LAYER_NORM_TEST_FD_STEP;
+    double below = layer_norm_sum_objective(layer_norm, input);
+    layer_shift[k] = original;
+    numeric_d_shift[k] = (above - below) / (2.0 * LAYER_NORM_TEST_FD_STEP);
+  }
+}
+
+/**
  * Checks the backward pass against finite differences of the sum of the
  * outputs.
  *
@@ -291,43 +367,17 @@ static int check_layer_norm_backward_finite_difference(void) {
 
   // Central differences of the objective over each input value.
   double numeric_d_input[3];
-  for (int i = 0; i < 3; i++) {
-    double perturbed_input[3];
-    for (int k = 0; k < 3; k++) {
-      perturbed_input[k] = input[k];
-    }
-    perturbed_input[i] = input[i] + LAYER_NORM_TEST_FD_STEP;
-    double above = layer_norm_sum_objective(layer_norm, perturbed_input);
-    perturbed_input[i] = input[i] - LAYER_NORM_TEST_FD_STEP;
-    double below = layer_norm_sum_objective(layer_norm, perturbed_input);
-    numeric_d_input[i] = (above - below) / (2.0 * LAYER_NORM_TEST_FD_STEP);
-  }
+  layer_norm_numeric_d_input(layer_norm, input, numeric_d_input);
   failures += unit_test_array("LayerNorm: d_input matches finite differences", d_input, numeric_d_input, 3, LAYER_NORM_TEST_TOLERANCE_FD);
 
   // Central differences over each gain value, perturbing and restoring it.
   double numeric_d_gain[3];
-  for (int i = 0; i < 3; i++) {
-    double original = layer_gain[i];
-    layer_gain[i] = original + LAYER_NORM_TEST_FD_STEP;
-    double above = layer_norm_sum_objective(layer_norm, input);
-    layer_gain[i] = original - LAYER_NORM_TEST_FD_STEP;
-    double below = layer_norm_sum_objective(layer_norm, input);
-    layer_gain[i] = original;
-    numeric_d_gain[i] = (above - below) / (2.0 * LAYER_NORM_TEST_FD_STEP);
-  }
+  layer_norm_numeric_d_gain(layer_norm, input, numeric_d_gain);
   failures += unit_test_array("LayerNorm: d_gain matches finite differences", d_gain, numeric_d_gain, 3, LAYER_NORM_TEST_TOLERANCE_FD);
 
   // Central differences over each shift value.
   double numeric_d_shift[3];
-  for (int i = 0; i < 3; i++) {
-    double original = layer_shift[i];
-    layer_shift[i] = original + LAYER_NORM_TEST_FD_STEP;
-    double above = layer_norm_sum_objective(layer_norm, input);
-    layer_shift[i] = original - LAYER_NORM_TEST_FD_STEP;
-    double below = layer_norm_sum_objective(layer_norm, input);
-    layer_shift[i] = original;
-    numeric_d_shift[i] = (above - below) / (2.0 * LAYER_NORM_TEST_FD_STEP);
-  }
+  layer_norm_numeric_d_shift(layer_norm, input, numeric_d_shift);
   failures += unit_test_array("LayerNorm: d_shift matches finite differences", d_shift, numeric_d_shift, 3, LAYER_NORM_TEST_TOLERANCE_FD);
 
   layer_norm_destroy(layer_norm);
