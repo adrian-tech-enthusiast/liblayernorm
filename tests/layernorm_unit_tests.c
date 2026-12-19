@@ -229,6 +229,12 @@ static int check_layer_norm_backward_known_answer(void) {
   double d_gain[2];
   double d_shift[2];
   double d_input[2];
+  // Fill the gradient buffers with 99.0, a value no expected result holds, so the check proves the overwrite.
+  for (int i = 0; i < 2; i++) {
+    d_gain[i] = 99.0;
+    d_shift[i] = 99.0;
+    d_input[i] = 99.0;
+  }
   if (layer_norm_backward(layer_norm, input, d_output, d_gain, d_shift, d_input) != 0) {
     fprintf(stderr, "Error: the backward pass failed in the test.\n");
     layer_norm_destroy(layer_norm);
@@ -447,6 +453,16 @@ static int check_layer_norm_backward_rows_known_answer(void) {
   double d_shift[2];
   double d_gain_scratch[2];
   double d_shift_scratch[2];
+  // Fill the buffers with 99.0, a value no expected result holds, so the check proves the overwrite and the zeroing.
+  for (int i = 0; i < 4; i++) {
+    d_input[i] = 99.0;
+  }
+  for (int i = 0; i < 2; i++) {
+    d_gain[i] = 99.0;
+    d_shift[i] = 99.0;
+    d_gain_scratch[i] = 99.0;
+    d_shift_scratch[i] = 99.0;
+  }
   if (layer_norm_backward_rows(layer_norm, input, d_output, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch, 2) != 0) {
     fprintf(stderr, "Error: the rows backward pass failed in the test.\n");
     layer_norm_destroy(layer_norm);
