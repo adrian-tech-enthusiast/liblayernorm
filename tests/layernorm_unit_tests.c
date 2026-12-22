@@ -5,16 +5,22 @@
 #include "unit_test_callbacks.h"
 #include "layernorm_unit_tests.h"
 
-// The tolerances of the checks: the hand-computed known answers are compared
-// within a tiny tolerance, and the finite differences carry the step's error.
+/**
+ * The tolerances of the checks: the hand-computed known answers are compared
+ * within a tiny tolerance, and the finite differences carry the step's error.
+ */
 #define LAYER_NORM_TEST_TOLERANCE_KNOWN 1e-13
 #define LAYER_NORM_TEST_TOLERANCE_FD 1e-6
 
-// The central-difference step of the finite-difference gradient check.
+/**
+ * The central-difference step of the finite-difference gradient check.
+ */
 #define LAYER_NORM_TEST_FD_STEP 1e-6
 
-// The largest output the finite-difference helper buffers; the checks stay
-// far below it.
+/**
+ * The largest output the finite-difference helper buffers; the checks stay
+ * far below it.
+ */
 #define LAYER_NORM_TEST_MAX_OUTPUT 16
 
 /**
