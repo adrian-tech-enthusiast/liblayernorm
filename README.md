@@ -1,105 +1,57 @@
-## liblayernorm: A Small C Library for Layer Normalization.
+# liblayernorm
 
-`liblayernorm` gives deep networks a layer normalization (Ba, Kiros and Hinton,
-2016) as a small library of its own: each vector of features is normalized by
-subtracting its mean and dividing by its standard deviation, then scaled and
-shifted by a learned gain and shift. The tests pin the forward and backward
-passes with hand-computed known answers and finite-difference gradient checks,
-so the same inputs always give the same outputs on every machine.
+A C library with the layer normalization of neural networks (Ba, Kiros and Hinton, 2016): it
+subtracts the mean of a row of values, divides by their standard deviation, then scales and shifts
+them by a gain and a shift that are learned.
 
-### Key Features
+## Features
 
-- **Known values**: the forward pass and the three gradients of the backward
-  pass are pinned by hand-computed known answers and checked against finite
-  differences in the tests, so the arithmetic is exact and reproducible on
-  every machine.
-- **The standard LayerNorm**: the mean and the biased (population) variance
-  of the input over its features, the variance epsilon `LAYER_NORM_EPSILON`
-  (1e-5) added to the variance, and the standard initialization, the gain at
-  1 and the shift at 0 (see API).
-- **Stateless backward**: the backward pass recomputes the mean and the
-  standard deviation from the input it is given, so it works after any
-  forward; it writes the gradients into caller-provided buffers.
-- **Rows**: `layer_norm_forward_rows` and `layer_norm_backward_rows` run the
-  same passes over each row of a row-major block of rows; the parameter
-  gradients are summed over the rows, and each row's input gradient is that
-  row's own, since the normalization couples a row's features, never two rows.
+- **Known answers and gradient checks:** the tests compare both passes with values computed by hand
+  and with finite differences.
+- **The standard LayerNorm:** the population variance with `LAYER_NORM_EPSILON` (1e-5) added to it,
+  the gain starting at 1 and the shift at 0 (see API).
+- **A backward pass without state:** it computes the mean and the standard deviation again from the
+  input it is given, so it works after any forward pass.
+- **Many rows at once:** `layer_norm_forward_rows()` and `layer_norm_backward_rows()` run over each
+  row of a block. The gradients of the gain and the shift are summed over the rows.
 
-### Prerequisites
+## Requirements
 
-Ensure you have a C compiler installed on your system, such as `gcc` or `clang`.
+You need a C compiler, such as `gcc` or `clang`.
 
-### Installation
+## Installation
 
-To make sure you obtain the most updated stable version of the
-[shared library](https://en.wikipedia.org/wiki/Library_(computing)#Shared_libraries)
-(a .so in Unix/Linux), download it from its
-[official GitHub repository](https://github.com/adrian-tech-enthusiast/liblayernorm).
+The newest version is on the
+[releases page](https://github.com/adrian-tech-enthusiast/liblayernorm/releases). These commands
+install version 1.0.0 with the [GitHub CLI](https://cli.github.com), because the repository is
+private:
 
-First, confirm the latest version available in its
-[releases page](https://github.com/adrian-tech-enthusiast/liblayernorm/releases). At
-the time of this writing, the most current stable version is `1.0.0`, the first
-release.
+1. Download the library and its header:
 
-1. The following command will download the `1.0.0` release and save the shared
-   library file at /usr/local/lib/liblayernorm.so, which will make this library
-   globally accessible to clients:
+   ```bash
+   VERSION=v1.0.0
+   gh release download $VERSION -R adrian-tech-enthusiast/liblayernorm -p liblayernorm.so
+   gh api -H "Accept: application/vnd.github.raw" "repos/adrian-tech-enthusiast/liblayernorm/contents/include/layernorm.h?ref=$VERSION" > layernorm.h
+   sudo cp liblayernorm.so /usr/local/lib/
+   sudo cp layernorm.h /usr/local/include/
+   ```
 
-    ```bash
-    sudo curl -L "https://github.com/adrian-tech-enthusiast/liblayernorm/releases/download/v1.0.0/liblayernorm.so" -o /usr/local/lib/liblayernorm.so
-    ```
+2. Tell the system where it is. The second command prints the path when it is found:
 
-2. Next, we need to tell the loader it is available for use, so let us update
-   the cache, invoking the `ldconfig` utility, which configures the system's
-   dynamic loader. This configuration ensures that the loader will find the
-   newly published library:
+   ```bash
+   sudo ldconfig
+   ldconfig -p | grep liblayernorm.so
+   ```
 
-    ```bash
-    sudo ldconfig;
-    ```
+To put the library into your program instead, link `liblayernorm.a` from the same release. To build
+both yourself, clone the repository and run `.github/build.sh install`, which writes to
+`/usr/local`, or to the folder in `PREFIX`.
 
-   That should create a link to our shared library and update the cache so it
-   is available for immediate use. To verify you can run:
+## Usage
 
-    ```bash
-    ldconfig -p | grep layernorm
-    ```
+### Example
 
-3. Copy the library header file (`layernorm.h`) to where it can be included in
-   one of the C compiler's search paths. Typical locations are `/usr/include`
-   and `/usr/local/include`:
-
-    ```bash
-    sudo curl -L "https://raw.githubusercontent.com/adrian-tech-enthusiast/liblayernorm/v1.0.0/include/layernorm.h" -o /usr/local/include/layernorm.h;
-    ```
-
-   This allows the library header file to be included in your C project as
-   follows:
-
-    ```c
-    #include <layernorm.h> /* liblayernorm functions */
-    ```
-
-   Without this `#include`, the compiler would complain about missing
-   declarations for the functions liblayernorm provides.
-
-4. Finally, in order to compile your code with the library, add the link flag
-   to the library during the compilation of your C project:
-
-    ```bash
-    gcc -o my_program my_program.c -llayernorm
-    ```
-
-The release also attaches the static library `liblayernorm.a`, built for the
-same portable CPU target; link it directly if you prefer static linking:
-
-```bash
-gcc -o my_program my_program.c liblayernorm.a -lm
-```
-
-### Example Usage
-
-##### Normalizing One Vector of Features
+It normalizes one row of four values:
 
 ```c
 #include <layernorm.h>
@@ -107,48 +59,48 @@ gcc -o my_program my_program.c liblayernorm.a -lm
 #include <stdlib.h>
 
 int main(void) {
-    // A 4-feature LayerNorm; the gain starts at 1 and the shift at 0.
-    struct layer_norm *layer_norm = layer_norm_create(4);
-    if (layer_norm == NULL) {
-        fprintf(stderr, "Failed to create the LayerNorm.\n");
-        return EXIT_FAILURE;
-    }
+  // A 4-feature LayerNorm; the gain starts at 1 and the shift at 0.
+  struct layer_norm *layer_norm = layer_norm_create(4);
+  if (layer_norm == NULL) {
+    fprintf(stderr, "Failed to create the LayerNorm.\n");
+    return EXIT_FAILURE;
+  }
 
-    // The input vector of features; the forward pass writes the normalized
-    // vector into output.
-    const double input[] = {1.0, 2.0, 3.0, 4.0};
-    double output[4];
-    if (layer_norm_forward(layer_norm, input, output) != 0) {
-        fprintf(stderr, "The forward pass failed.\n");
-        layer_norm_destroy(layer_norm);
-        return EXIT_FAILURE;
-    }
-    printf("normalized: %.6f %.6f %.6f %.6f\n", output[0], output[1], output[2], output[3]);
-
+  // The input vector of features; the forward pass writes the normalized
+  // vector into output.
+  const double input[] = {1.0, 2.0, 3.0, 4.0};
+  double output[4];
+  if (layer_norm_forward(layer_norm, input, output) != 0) {
+    fprintf(stderr, "The forward pass failed.\n");
     layer_norm_destroy(layer_norm);
-    return EXIT_SUCCESS;
+    return EXIT_FAILURE;
+  }
+  printf("normalized: %.6f %.6f %.6f %.6f\n", output[0], output[1], output[2], output[3]);
+
+  layer_norm_destroy(layer_norm);
+  return EXIT_SUCCESS;
 }
 ```
 
-##### Compiling the Code
-
-To compile your program, you might use a command like this, depending on your
-setup:
-
-```bash
-gcc -o my_program my_program.c -llayernorm
-```
-
-Replace `my_program.c` with the name of your source file. Make sure that
-liblayernorm is correctly linked (see Installation). The program prints:
+It prints:
 
 ```text
 normalized: -1.341635 -0.447212 0.447212 1.341635
 ```
 
-### API
+### Compiling
 
-| Function | Description |
+Save an example as `my_program.c`, and link it with the library:
+
+```bash
+gcc -o my_program my_program.c -llayernorm
+```
+
+## API
+
+Each function is described in [`include/layernorm.h`](include/layernorm.h).
+
+| Function | What it does |
 |---|---|
 | `struct layer_norm *layer_norm_create(int features)` | Creates a LayerNorm over `features` features; the gain starts at 1 and the shift at 0; NULL on failure (a non-positive count). |
 | `void layer_norm_destroy(struct layer_norm *layer_norm)` | Frees a LayerNorm and its gain and shift; NULL does nothing. |
@@ -159,18 +111,15 @@ normalized: -1.341635 -0.447212 0.447212 1.341635
 | `double *layer_norm_gain(struct layer_norm *layer_norm)` | The pointer to the `features` gain values; NULL for a NULL LayerNorm. |
 | `double *layer_norm_shift(struct layer_norm *layer_norm)` | The pointer to the `features` shift values; NULL for a NULL LayerNorm. |
 
-The named constant: `LAYER_NORM_EPSILON` is `1e-5`, the value the common
-implementations use by default; it is added to the variance, keeping the
-divisor away from zero.
+The named constant: `LAYER_NORM_EPSILON` is `1e-5`, the value the common implementations use by
+default; it is added to the variance, keeping the divisor away from zero.
 
-The LayerNorm is public: `struct layer_norm` holds `int features`, the gain
-`double *gain` and the shift `double *shift`, one value per feature. The layer
-owns its gain and shift; `layer_norm_destroy` releases both. A program reads
-and writes the parameter values through the accessors, so the storage can
-change without breaking it.
+The LayerNorm is public: `struct layer_norm` holds `int features`, the gain `double *gain` and the
+shift `double *shift`, one value per feature. The layer owns its gain and shift;
+`layer_norm_destroy` releases both. A program reads and writes the parameter values through the
+accessors, so the storage can change without breaking it.
 
-One forward pass, over the features of one input vector `x` with the gain `g`
-and the shift `b`:
+One forward pass, over the features of one input vector `x` with the gain `g` and the shift `b`:
 
 ```text
 mean = (1/N) * sum_i x_i
@@ -179,8 +128,7 @@ rstd = 1 / sqrt(var + epsilon)
 y_i  = g_i * (x_i - mean) * rstd + b_i
 ```
 
-The backward pass, over the output gradient `d_output` of the sum of the
-outputs:
+The backward pass, over the output gradient `d_output` of the sum of the outputs:
 
 ```text
 d_shift_i = d_output_i
@@ -188,22 +136,21 @@ d_gain_i  = d_output_i * x_hat_i
 d_input_i = rstd * (dx_hat_i - mean_d - x_hat_i * mean_dx)
 ```
 
-where `x_hat_i = (x_i - mean) * rstd` is the normalized input,
-`dx_hat_i = d_output_i * g_i`, `mean_d = (1/N) * sum_i dx_hat_i` and
-`mean_dx = (1/N) * sum_i dx_hat_i * x_hat_i`.
+where `x_hat_i = (x_i - mean) * rstd` is the normalized input, `dx_hat_i = d_output_i * g_i`,
+`mean_d = (1/N) * sum_i dx_hat_i` and `mean_dx = (1/N) * sum_i dx_hat_i * x_hat_i`.
 
-### References
+## References
 
-- Jimmy Lei Ba, Jamie Ryan Kiros and Geoffrey E. Hinton, "Layer Normalization"
-  (2016). <https://arxiv.org/abs/1607.06450>
-- Ashish Vaswani et al., "Attention Is All You Need" (2017).
-  <https://arxiv.org/abs/1706.03762> (section 3.1.3)
+- Jimmy Lei Ba, Jamie Ryan Kiros and Geoffrey E. Hinton, "Layer Normalization" (2016).
+  <https://arxiv.org/abs/1607.06450>
+- Ashish Vaswani et al., "Attention Is All You Need" (2017). <https://arxiv.org/abs/1706.03762>
 
-### License
+## License
 
-This library is proprietary and all rights are reserved. See the LICENSE file
-for details.
+All rights are reserved: nobody may use, copy, change, merge, publish or distribute this library, or
+a part of it, without a separate written agreement with the copyright holder. See
+[LICENSE](LICENSE).
 
-### Contact
+## Contact
 
-Mr. Adrián Morelos - adrian.tech.enthusiast@gmail.com
+Mr. Adrián Morelos, <adrian.tech.enthusiast@gmail.com>
