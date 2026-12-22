@@ -4,9 +4,7 @@
 #include <math.h>
 #include "../include/layernorm.h"
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct layer_norm *layer_norm_create(int features) {
   // Validate the dimension: a LayerNorm normalizes positive-size vectors.
   if (features <= 0) {
@@ -15,7 +13,7 @@ struct layer_norm *layer_norm_create(int features) {
   }
 
   // Allocate the LayerNorm object.
-  struct layer_norm *layer_norm = (struct layer_norm *)malloc(sizeof(struct layer_norm));
+  struct layer_norm *layer_norm = malloc(sizeof(struct layer_norm));
   if (layer_norm == NULL) {
     fprintf(stderr, "Error: could not allocate the LayerNorm.\n");
     return NULL;
@@ -31,8 +29,8 @@ struct layer_norm *layer_norm_create(int features) {
   }
 
   // Allocate the gain and the shift.
-  layer_norm->gain = (double *)malloc(parameter_count * sizeof(double));
-  layer_norm->shift = (double *)malloc(parameter_count * sizeof(double));
+  layer_norm->gain = malloc(parameter_count * sizeof(double));
+  layer_norm->shift = malloc(parameter_count * sizeof(double));
   if (layer_norm->gain == NULL || layer_norm->shift == NULL) {
     fprintf(stderr, "Error: could not allocate the LayerNorm's gain or shift.\n");
     free(layer_norm->gain);
@@ -53,9 +51,7 @@ struct layer_norm *layer_norm_create(int features) {
   return layer_norm;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void layer_norm_destroy(struct layer_norm *layer_norm) {
   // Nothing to free for a NULL pointer.
   if (layer_norm == NULL) {
@@ -70,9 +66,7 @@ void layer_norm_destroy(struct layer_norm *layer_norm) {
   free(layer_norm);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int layer_norm_forward(struct layer_norm *layer_norm, const double *input, double *output) {
   // Validate the pointers.
   if (layer_norm == NULL || input == NULL || output == NULL) {
@@ -137,9 +131,7 @@ static int layer_norm_backward_has_null_pointer(const struct layer_norm *layer_n
   return 0;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int layer_norm_backward(struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input) {
   // Validate the pointers.
   if (layer_norm_backward_has_null_pointer(layer_norm, input, d_output, d_gain, d_shift, d_input)) {
@@ -199,9 +191,7 @@ int layer_norm_backward(struct layer_norm *layer_norm, const double *input, cons
   return 0;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int layer_norm_forward_rows(struct layer_norm *layer_norm, const double *input, double *output, int rows) {
   // Validate the pointers and the block's size.
   if (layer_norm == NULL || input == NULL || output == NULL) {
@@ -257,9 +247,7 @@ static int layer_norm_backward_rows_has_null_pointer(const struct layer_norm *la
   return 0;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int layer_norm_backward_rows(struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input, double *d_gain_scratch, double *d_shift_scratch, int rows) {
   // Validate the pointers and the block's size.
   if (layer_norm_backward_rows_has_null_pointer(layer_norm, input, d_output, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch)) {
@@ -297,9 +285,7 @@ int layer_norm_backward_rows(struct layer_norm *layer_norm, const double *input,
   return 0;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 double *layer_norm_gain(struct layer_norm *layer_norm) {
   // Return the storage only for a real LayerNorm.
   if (layer_norm == NULL) {
@@ -309,9 +295,7 @@ double *layer_norm_gain(struct layer_norm *layer_norm) {
   return layer_norm->gain;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 double *layer_norm_shift(struct layer_norm *layer_norm) {
   // Return the storage only for a real LayerNorm.
   if (layer_norm == NULL) {

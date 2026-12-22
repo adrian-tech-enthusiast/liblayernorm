@@ -793,9 +793,7 @@ static int check_layer_norm_validation(void) {
   return EXIT_SUCCESS;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int run_layer_norm_unit_tests(void) {
   // Show friendly message.
   printf("------------------- LayerNorm -------------------\n");
