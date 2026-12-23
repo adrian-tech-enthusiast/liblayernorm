@@ -13,7 +13,3 @@ src/layernorm.c | layer_norm_create | free(layer_norm->gain); | only when an all
 src/layernorm.c | layer_norm_create | free(layer_norm->shift); | only when an allocation fails: #15
 src/layernorm.c | layer_norm_create | free(layer_norm); | only when an allocation fails: #15
 src/layernorm.c | layer_norm_create | return NULL; | only when an allocation fails: #15
-src/layernorm.c | layer_norm_forward_rows | if (layer_norm_forward(layer_norm, &input[row_offset], &output[row_offset]) != 0) { | no test can reach it: a row fails only for a NULL pointer, and those are refused above
-src/layernorm.c | layer_norm_forward_rows | return 1; | no test can reach it: a row fails only for a NULL pointer, and those are refused above
-src/layernorm.c | layer_norm_backward_rows | if (layer_norm_backward(layer_norm, &input[row_offset], &d_output[row_offset], d_gain_scratch, d_shift_scratch, &d_input[row_offset]) != 0) { | no test can reach it: a row fails only for a NULL pointer, and those are refused above
-src/layernorm.c | layer_norm_backward_rows | return 1; | no test can reach it: a row fails only for a NULL pointer, and those are refused above
