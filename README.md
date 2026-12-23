@@ -21,7 +21,11 @@ them by a gain and a shift that are learned.
 
 ## Requirements
 
-You need a C compiler, such as `gcc` or `clang`.
+You need a C compiler, such as `gcc` or `clang`. This library comes first:
+
+| Library | Version | What it does here |
+|---|---|---|
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
 
 ## Installation
 
@@ -47,9 +51,9 @@ private:
    ldconfig -p | grep liblayernorm.so
    ```
 
-To put the library into your program instead, link `liblayernorm.a` from the same release. To build
-both yourself, clone the repository and run `.github/build.sh install`, which writes to
-`/usr/local`, or to the folder in `PREFIX`.
+To put the library into your program instead, link `liblayernorm.a` from the same release, and
+`liballocator.a` after it. To build both yourself, clone the repository and run
+`.github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
 
@@ -94,10 +98,10 @@ normalized: -1.341635 -0.447212 0.447212 1.341635
 
 ### Compiling
 
-Save an example as `my_program.c`, and link it with the library:
+Save an example as `my_program.c`, and link it with both libraries:
 
 ```bash
-gcc -o my_program my_program.c -llayernorm
+gcc -o my_program my_program.c -llayernorm -lallocator -lm
 ```
 
 ## API
@@ -106,12 +110,12 @@ Each function is described in [`include/layernorm.h`](include/layernorm.h).
 
 | Function | What it does |
 |---|---|
-| `struct layer_norm *layer_norm_create(int features)` | Creates a LayerNorm over `features` features; the gain starts at 1 and the shift at 0; NULL on failure (a non-positive count). |
+| `struct layer_norm *layer_norm_create(int features)` | Creates a LayerNorm over `features` features; the gain starts at 1 and the shift at 0; NULL for fewer than one feature, or when the memory is missing. |
 | `void layer_norm_destroy(struct layer_norm *layer_norm)` | Frees a LayerNorm and its gain and shift; NULL does nothing. |
-| `int layer_norm_forward(struct layer_norm *layer_norm, const double *input, double *output)` | The forward pass over one vector of `features` values: y = gain * (x - mean) / sqrt(var + eps) + shift; returns 0 on success, 1 on a NULL argument. |
-| `int layer_norm_backward(struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input)` | The backward pass: writes the gradients of the gain, the shift and the input into the three caller-provided buffers of `features` values each; it is stateless, recomputing the mean and the standard deviation from `input`; returns 0 on success, 1 on a NULL argument. |
-| `int layer_norm_forward_rows(struct layer_norm *layer_norm, const double *input, double *output, int rows)` | The forward pass over each of the `rows` rows of a row-major block, in order; returns 0 on success, 1 on a NULL argument or on `rows` below 1. |
-| `int layer_norm_backward_rows(struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input, double *d_gain_scratch, double *d_shift_scratch, int rows)` | The backward pass over each of the `rows` rows: zeroes `d_gain` and `d_shift`, adds each row's parameter gradients to them, and writes each row's own input gradient; the two scratch buffers hold `features` values each; returns 0 on success, 1 on a NULL argument or on `rows` below 1. |
+| `int layer_norm_forward(const struct layer_norm *layer_norm, const double *input, double *output)` | The forward pass over one vector of `features` values: y = gain * (x - mean) / sqrt(variance + eps) + shift; returns 0 on success, 1 on a NULL argument. |
+| `int layer_norm_backward(const struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input)` | The backward pass: writes the gradients of the gain, the shift and the input into the three caller-provided buffers of `features` values each; it is stateless, recomputing the mean and the standard deviation from `input`; returns 0 on success, 1 on a NULL argument. |
+| `int layer_norm_forward_rows(const struct layer_norm *layer_norm, const double *input, double *output, int rows)` | The forward pass over each of the `rows` rows of a row-major block, in order; returns 0 on success, 1 on a NULL argument or on `rows` below 1. |
+| `int layer_norm_backward_rows(const struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input, double *d_gain_scratch, double *d_shift_scratch, int rows)` | The backward pass over each of the `rows` rows: zeroes `d_gain` and `d_shift`, adds each row's parameter gradients to them, and writes each row's own input gradient; the two scratch buffers hold `features` values each; returns 0 on success, 1 on a NULL argument or on `rows` below 1. |
 | `double *layer_norm_gain(struct layer_norm *layer_norm)` | The pointer to the `features` gain values; NULL for a NULL LayerNorm. |
 | `double *layer_norm_shift(struct layer_norm *layer_norm)` | The pointer to the `features` shift values; NULL for a NULL LayerNorm. |
 
@@ -126,10 +130,10 @@ accessors, so the storage can change without breaking it.
 One forward pass, over the features of one input vector `x` with the gain `g` and the shift `b`:
 
 ```text
-mean = (1/N) * sum_i x_i
-var  = (1/N) * sum_i (x_i - mean)^2
-rstd = 1 / sqrt(var + epsilon)
-y_i  = g_i * (x_i - mean) * rstd + b_i
+mean                 = (1/N) * sum_i x_i
+variance             = (1/N) * sum_i (x_i - mean)^2
+reciprocal_deviation = 1 / sqrt(variance + epsilon)
+y_i                  = g_i * (x_i - mean) * reciprocal_deviation + b_i
 ```
 
 The backward pass, over the output gradient `d_output` of the sum of the outputs:
@@ -137,10 +141,10 @@ The backward pass, over the output gradient `d_output` of the sum of the outputs
 ```text
 d_shift_i = d_output_i
 d_gain_i  = d_output_i * x_hat_i
-d_input_i = rstd * (dx_hat_i - mean_d - x_hat_i * mean_dx)
+d_input_i = reciprocal_deviation * (dx_hat_i - mean_d - x_hat_i * mean_dx)
 ```
 
-where `x_hat_i = (x_i - mean) * rstd` is the normalized input, `dx_hat_i = d_output_i * g_i`,
+where `x_hat_i = (x_i - mean) * reciprocal_deviation` is the normalized input, `dx_hat_i = d_output_i * g_i`,
 `mean_d = (1/N) * sum_i dx_hat_i` and `mean_dx = (1/N) * sum_i dx_hat_i * x_hat_i`.
 
 ## References

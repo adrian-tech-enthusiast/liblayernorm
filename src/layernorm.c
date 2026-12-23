@@ -1,41 +1,37 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <stdint.h>
+#include <float.h>
+#include <limits.h>
 #include <math.h>
+#include <stddef.h>
+#include <allocator.h>
 #include "../include/layernorm.h"
+
+/**
+ * What the library assumes about the machine. A compiler that has it otherwise
+ * stops here with the message.
+ */
+_Static_assert(INT_MAX == 2147483647, "liblayernorm needs an int of 32 bits: it counts the features and the rows");
+_Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "liblayernorm needs the usual double of 64 bits (IEEE 754): its results depend on how that rounds");
 
 /** {@inheritdoc} */
 struct layer_norm *layer_norm_create(int features) {
   // Validate the dimension: a LayerNorm normalizes positive-size vectors.
   if (features <= 0) {
-    fprintf(stderr, "Error: LayerNorm features must be positive, got %d.\n", features);
     return NULL;
   }
 
   // Allocate the LayerNorm object.
-  struct layer_norm *layer_norm = malloc(sizeof(struct layer_norm));
+  struct layer_norm *layer_norm = allocator_allocate(1, sizeof(*layer_norm));
   if (layer_norm == NULL) {
-    fprintf(stderr, "Error: could not allocate the LayerNorm.\n");
     return NULL;
   }
 
-  // The number of parameter values, checked against the allocation size
-  // limit.
+  // Allocate the gain and the shift. The allocator refuses a size that no size_t
+  // can hold.
   size_t parameter_count = (size_t)features;
-  if (parameter_count > SIZE_MAX / sizeof(double)) {
-    fprintf(stderr, "Error: the LayerNorm would need more memory than addressable.\n");
-    free(layer_norm);
-    return NULL;
-  }
-
-  // Allocate the gain and the shift.
-  layer_norm->gain = malloc(parameter_count * sizeof(double));
-  layer_norm->shift = malloc(parameter_count * sizeof(double));
+  layer_norm->gain = allocator_allocate(parameter_count, sizeof(double));
+  layer_norm->shift = allocator_allocate(parameter_count, sizeof(double));
   if (layer_norm->gain == NULL || layer_norm->shift == NULL) {
-    fprintf(stderr, "Error: could not allocate the LayerNorm's gain or shift.\n");
-    free(layer_norm->gain);
-    free(layer_norm->shift);
-    free(layer_norm);
+    layer_norm_destroy(layer_norm);
     return NULL;
   }
 
@@ -59,11 +55,11 @@ void layer_norm_destroy(struct layer_norm *layer_norm) {
   }
 
   // Free the children first, then the struct itself.
-  free(layer_norm->gain);
+  allocator_free(layer_norm->gain);
   layer_norm->gain = NULL;
-  free(layer_norm->shift);
+  allocator_free(layer_norm->shift);
   layer_norm->shift = NULL;
-  free(layer_norm);
+  allocator_free(layer_norm);
 }
 
 /**
@@ -91,25 +87,24 @@ static void normalize_row(const struct layer_norm *layer_norm, const double *inp
     double deviation = input[i] - mean;
     squared_sum = squared_sum + deviation * deviation;
   }
-  double var = squared_sum / (double)layer_norm->features;
+  double variance = squared_sum / (double)layer_norm->features;
 
   // The reciprocal standard deviation, kept away from zero by eps.
-  double rstd = 1.0 / sqrt(var + LAYER_NORM_EPSILON);
+  double reciprocal_deviation = 1.0 / sqrt(variance + LAYER_NORM_EPSILON);
 
   // Normalize each feature, scale it by its gain and add its shift.
   for (int i = 0; i < layer_norm->features; i++) {
     double deviation = input[i] - mean;
-    double normalized = deviation * rstd;
+    double normalized = deviation * reciprocal_deviation;
     double scaled = layer_norm->gain[i] * normalized;
     output[i] = scaled + layer_norm->shift[i];
   }
 }
 
 /** {@inheritdoc} */
-int layer_norm_forward(struct layer_norm *layer_norm, const double *input, double *output) {
+int layer_norm_forward(const struct layer_norm *layer_norm, const double *input, double *output) {
   // Validate the pointers.
   if (layer_norm == NULL || input == NULL || output == NULL) {
-    fprintf(stderr, "Error: a pointer is NULL in layer_norm_forward().\n");
     return 1;
   }
 
@@ -176,8 +171,8 @@ static void compute_row_gradients(const struct layer_norm *layer_norm, const dou
     double deviation = input[i] - mean;
     squared_sum = squared_sum + deviation * deviation;
   }
-  double var = squared_sum / (double)layer_norm->features;
-  double rstd = 1.0 / sqrt(var + LAYER_NORM_EPSILON);
+  double variance = squared_sum / (double)layer_norm->features;
+  double reciprocal_deviation = 1.0 / sqrt(variance + LAYER_NORM_EPSILON);
 
   // The parameter gradients, and the two means the input gradient needs: the
   // mean of dx_hat = d_output * gain, and the mean of dx_hat over the
@@ -186,7 +181,7 @@ static void compute_row_gradients(const struct layer_norm *layer_norm, const dou
   double dx_hat_x_hat_sum = 0.0;
   for (int i = 0; i < layer_norm->features; i++) {
     double deviation = input[i] - mean;
-    double x_hat = deviation * rstd;
+    double x_hat = deviation * reciprocal_deviation;
     double dx_hat = d_output[i] * layer_norm->gain[i];
 
     // d_shift is d_output, and d_gain is d_output over x_hat.
@@ -203,20 +198,19 @@ static void compute_row_gradients(const struct layer_norm *layer_norm, const dou
   // couples every feature to every other through the mean and the variance.
   for (int i = 0; i < layer_norm->features; i++) {
     double deviation = input[i] - mean;
-    double x_hat = deviation * rstd;
+    double x_hat = deviation * reciprocal_deviation;
     double dx_hat = d_output[i] * layer_norm->gain[i];
     double centered = dx_hat - mean_dx_hat;
     double correction = x_hat * mean_dx_hat_x_hat;
     double remainder = centered - correction;
-    d_input[i] = rstd * remainder;
+    d_input[i] = reciprocal_deviation * remainder;
   }
 }
 
 /** {@inheritdoc} */
-int layer_norm_backward(struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input) {
+int layer_norm_backward(const struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input) {
   // Validate the pointers.
   if (layer_norm_backward_has_null_pointer(layer_norm, input, d_output, d_gain, d_shift, d_input)) {
-    fprintf(stderr, "Error: a pointer is NULL in layer_norm_backward().\n");
     return 1;
   }
 
@@ -227,14 +221,12 @@ int layer_norm_backward(struct layer_norm *layer_norm, const double *input, cons
 }
 
 /** {@inheritdoc} */
-int layer_norm_forward_rows(struct layer_norm *layer_norm, const double *input, double *output, int rows) {
+int layer_norm_forward_rows(const struct layer_norm *layer_norm, const double *input, double *output, int rows) {
   // Validate the pointers and the block's size.
   if (layer_norm == NULL || input == NULL || output == NULL) {
-    fprintf(stderr, "Error: a pointer is NULL in layer_norm_forward_rows().\n");
     return 1;
   }
   if (rows <= 0) {
-    fprintf(stderr, "Error: the block must hold at least one row, got %d, in layer_norm_forward_rows().\n", rows);
     return 1;
   }
 
@@ -281,14 +273,12 @@ static int layer_norm_backward_rows_has_null_pointer(const struct layer_norm *la
 }
 
 /** {@inheritdoc} */
-int layer_norm_backward_rows(struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input, double *d_gain_scratch, double *d_shift_scratch, int rows) {
+int layer_norm_backward_rows(const struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input, double *d_gain_scratch, double *d_shift_scratch, int rows) {
   // Validate the pointers and the block's size.
   if (layer_norm_backward_rows_has_null_pointer(layer_norm, input, d_output, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch)) {
-    fprintf(stderr, "Error: a pointer is NULL in layer_norm_backward_rows().\n");
     return 1;
   }
   if (rows <= 0) {
-    fprintf(stderr, "Error: the block must hold at least one row, got %d, in layer_norm_backward_rows().\n", rows);
     return 1;
   }
 
@@ -319,7 +309,6 @@ int layer_norm_backward_rows(struct layer_norm *layer_norm, const double *input,
 double *layer_norm_gain(struct layer_norm *layer_norm) {
   // Return the storage only for a real LayerNorm.
   if (layer_norm == NULL) {
-    fprintf(stderr, "Error: LayerNorm pointer is NULL in layer_norm_gain().\n");
     return NULL;
   }
   return layer_norm->gain;
@@ -329,7 +318,6 @@ double *layer_norm_gain(struct layer_norm *layer_norm) {
 double *layer_norm_shift(struct layer_norm *layer_norm) {
   // Return the storage only for a real LayerNorm.
   if (layer_norm == NULL) {
-    fprintf(stderr, "Error: LayerNorm pointer is NULL in layer_norm_shift().\n");
     return NULL;
   }
   return layer_norm->shift;

@@ -1,0 +1,28 @@
+layer_norm_create() for no features: refused
+layer_norm_create() for a negative number of features: refused
+layer_norm_create() without any memory: refused
+layer_norm_create() without memory for the last block: refused
+layer_norm_forward() without a LayerNorm: refused
+layer_norm_forward() without an input: refused
+layer_norm_forward() without an output: refused
+layer_norm_forward_rows() without a LayerNorm: refused
+layer_norm_forward_rows() without an input: refused
+layer_norm_forward_rows() without an output: refused
+layer_norm_forward_rows() for no rows: refused
+layer_norm_backward() without a LayerNorm: refused
+layer_norm_backward() without an input: refused
+layer_norm_backward() without the output's gradient: refused
+layer_norm_backward() without a place for the gain's gradient: refused
+layer_norm_backward() without a place for the shift's gradient: refused
+layer_norm_backward() without a place for the input's gradient: refused
+layer_norm_backward_rows() without a LayerNorm: refused
+layer_norm_backward_rows() without an input: refused
+layer_norm_backward_rows() without the output's gradient: refused
+layer_norm_backward_rows() without a place for the gain's gradient: refused
+layer_norm_backward_rows() without a place for the shift's gradient: refused
+layer_norm_backward_rows() without a place for the input's gradient: refused
+layer_norm_backward_rows() without the scratch for the gain: refused
+layer_norm_backward_rows() without the scratch for the shift: refused
+layer_norm_backward_rows() for no rows: refused
+layer_norm_gain() without a LayerNorm: refused
+layer_norm_shift() without a LayerNorm: refused
