@@ -34,12 +34,15 @@
  *   The input vector.
  *
  * @return double
- *   The sum of the LayerNorm's outputs.
+ *   The sum of the LayerNorm's outputs; NAN when the forward pass fails.
  */
 static double layer_norm_sum_objective(struct layer_norm *layer_norm, const double *input) {
-  // Run the forward pass into the fixed buffer.
+  // Run the forward pass into the fixed buffer. When it fails there is no sum,
+  // and "not a number" fails every check that uses it.
   double output[LAYER_NORM_TEST_MAX_OUTPUT];
-  layer_norm_forward(layer_norm, input, output);
+  if (layer_norm_forward(layer_norm, input, output) != 0) {
+    return NAN;
+  }
 
   // Sum the outputs.
   double sum = 0.0;
@@ -62,12 +65,15 @@ static double layer_norm_sum_objective(struct layer_norm *layer_norm, const doub
  *   The number of rows of the block.
  *
  * @return double
- *   The sum of the block's outputs.
+ *   The sum of the block's outputs; NAN when the forward pass fails.
  */
 static double layer_norm_rows_sum_objective(struct layer_norm *layer_norm, const double *input, int rows) {
-  // Run the rows' forward pass into the fixed buffer.
+  // Run the rows' forward pass into the fixed buffer. When it fails there is
+  // no sum, and "not a number" fails every check that uses it.
   double output[LAYER_NORM_TEST_MAX_OUTPUT];
-  layer_norm_forward_rows(layer_norm, input, output, rows);
+  if (layer_norm_forward_rows(layer_norm, input, output, rows) != 0) {
+    return NAN;
+  }
 
   // Sum the outputs.
   double sum = 0.0;
@@ -733,7 +739,37 @@ static int layer_norm_function_accepts_null_argument(struct layer_norm *layer_no
 }
 
 /**
- * Checks the argument validation and the zero-variance boundary.
+ * Checks the zero-variance boundary: one feature is always at its own mean.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if every check passes, otherwise EXIT_FAILURE.
+ */
+static int check_layer_norm_zero_variance(void) {
+  // The normalized value is zero, and eps alone keeps the divisor away from
+  // zero. With gain 2 and shift 3, y = 2 * 0 + 3 = 3.
+  struct layer_norm *single = layer_norm_create(1);
+  if (single == NULL) {
+    fprintf(stderr, "Error: the test could not create the 1-feature LayerNorm.\n");
+    return EXIT_FAILURE;
+  }
+  layer_norm_gain(single)[0] = 2.0;
+  layer_norm_shift(single)[0] = 3.0;
+  const double single_input[] = {5.0};
+  double single_output[1];
+  if (layer_norm_forward(single, single_input, single_output) != 0) {
+    fprintf(stderr, "Error: the forward pass failed in the test.\n");
+    layer_norm_destroy(single);
+    return EXIT_FAILURE;
+  }
+  const double expected_single[] = {3.0};
+  int result = unit_test_array("LayerNorm: the zero-variance boundary holds", single_output, expected_single, 1, LAYER_NORM_TEST_TOLERANCE_KNOWN);
+
+  layer_norm_destroy(single);
+  return result;
+}
+
+/**
+ * Checks the argument validation.
  *
  * @return int
  *   Returns EXIT_SUCCESS if every check passes, otherwise EXIT_FAILURE.
@@ -774,24 +810,6 @@ static int check_layer_norm_validation(void) {
     printf("LayerNorm: the functions fail on a NULL argument\n  Result:   Test Passed\n\n");
   }
 
-  // The zero-variance boundary: a single feature is always at its own mean,
-  // so the normalized value is zero and eps alone keeps the divisor away
-  // from zero. With gain 2 and shift 3, y = 2 * 0 + 3 = 3.
-  struct layer_norm *single = layer_norm_create(1);
-  if (single == NULL) {
-    fprintf(stderr, "Error: the test could not create the 1-feature LayerNorm.\n");
-    layer_norm_destroy(layer_norm);
-    return EXIT_FAILURE;
-  }
-  layer_norm_gain(single)[0] = 2.0;
-  layer_norm_shift(single)[0] = 3.0;
-  const double single_input[] = {5.0};
-  double single_output[1];
-  layer_norm_forward(single, single_input, single_output);
-  const double expected_single[] = {3.0};
-  failures += unit_test_array("LayerNorm: the zero-variance boundary holds", single_output, expected_single, 1, LAYER_NORM_TEST_TOLERANCE_KNOWN);
-
-  layer_norm_destroy(single);
   layer_norm_destroy(layer_norm);
   if (failures > 0) {
     return EXIT_FAILURE;
@@ -828,6 +846,9 @@ int run_layer_norm_unit_tests(void) {
     failures = failures + 1;
   }
   if (check_layer_norm_rows_argument_validation() == EXIT_FAILURE) {
+    failures = failures + 1;
+  }
+  if (check_layer_norm_zero_variance() == EXIT_FAILURE) {
     failures = failures + 1;
   }
   if (check_layer_norm_validation() == EXIT_FAILURE) {
