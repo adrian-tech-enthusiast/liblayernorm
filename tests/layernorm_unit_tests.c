@@ -711,7 +711,7 @@ static int check_layer_norm_rows_argument_validation(void) {
 
 /**
  * Check whether a LayerNorm function accepted a NULL argument: one of the
- * seven calls with a NULL argument returned something other than 1.
+ * nine calls with a NULL argument returned something other than 1.
  *
  * @param struct layer_norm *layer_norm
  *   The LayerNorm.
@@ -732,10 +732,18 @@ static int check_layer_norm_rows_argument_validation(void) {
  *   accepted one.
  */
 static int layer_norm_function_accepts_null_argument(struct layer_norm *layer_norm, const double *input, double *output, const double *d_output, double *d_gain, double *d_shift, double *d_input) {
-  if (layer_norm_forward(layer_norm, NULL, output) != 1 || layer_norm_forward(layer_norm, input, NULL) != 1 || layer_norm_backward(layer_norm, NULL, d_output, d_gain, d_shift, d_input) != 1 || layer_norm_backward(layer_norm, input, NULL, d_gain, d_shift, d_input) != 1 || layer_norm_backward(layer_norm, input, d_output, NULL, d_shift, d_input) != 1 || layer_norm_backward(layer_norm, input, d_output, d_gain, NULL, d_input) != 1 || layer_norm_backward(layer_norm, input, d_output, d_gain, d_shift, NULL) != 1) {
-    return 1;
-  }
-  return 0;
+  // Each call lacks one argument.
+  int accepted_count = 0;
+  accepted_count += (layer_norm_forward(NULL, input, output) != 1);
+  accepted_count += (layer_norm_forward(layer_norm, NULL, output) != 1);
+  accepted_count += (layer_norm_forward(layer_norm, input, NULL) != 1);
+  accepted_count += (layer_norm_backward(NULL, input, d_output, d_gain, d_shift, d_input) != 1);
+  accepted_count += (layer_norm_backward(layer_norm, NULL, d_output, d_gain, d_shift, d_input) != 1);
+  accepted_count += (layer_norm_backward(layer_norm, input, NULL, d_gain, d_shift, d_input) != 1);
+  accepted_count += (layer_norm_backward(layer_norm, input, d_output, NULL, d_shift, d_input) != 1);
+  accepted_count += (layer_norm_backward(layer_norm, input, d_output, d_gain, NULL, d_input) != 1);
+  accepted_count += (layer_norm_backward(layer_norm, input, d_output, d_gain, d_shift, NULL) != 1);
+  return accepted_count > 0;
 }
 
 /**

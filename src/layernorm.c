@@ -66,14 +66,18 @@ void layer_norm_destroy(struct layer_norm *layer_norm) {
   free(layer_norm);
 }
 
-/** {@inheritdoc} */
-int layer_norm_forward(struct layer_norm *layer_norm, const double *input, double *output) {
-  // Validate the pointers.
-  if (layer_norm == NULL || input == NULL || output == NULL) {
-    fprintf(stderr, "Error: a pointer is NULL in layer_norm_forward().\n");
-    return 1;
-  }
-
+/**
+ * Normalize one row, scale it by the gain and add the shift. The caller has
+ * checked the pointers.
+ *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
+ * @param const double *input
+ *   The row's input, one value per feature.
+ * @param double *output
+ *   The row's output, one value per feature.
+ */
+static void normalize_row(const struct layer_norm *layer_norm, const double *input, double *output) {
   // The mean of the input over its features.
   double sum = 0.0;
   for (int i = 0; i < layer_norm->features; i++) {
@@ -99,6 +103,17 @@ int layer_norm_forward(struct layer_norm *layer_norm, const double *input, doubl
     double scaled = layer_norm->gain[i] * normalized;
     output[i] = scaled + layer_norm->shift[i];
   }
+}
+
+/** {@inheritdoc} */
+int layer_norm_forward(struct layer_norm *layer_norm, const double *input, double *output) {
+  // Validate the pointers.
+  if (layer_norm == NULL || input == NULL || output == NULL) {
+    fprintf(stderr, "Error: a pointer is NULL in layer_norm_forward().\n");
+    return 1;
+  }
+
+  normalize_row(layer_norm, input, output);
 
   // The forward pass is done.
   return 0;
@@ -131,14 +146,23 @@ static int layer_norm_backward_has_null_pointer(const struct layer_norm *layer_n
   return 0;
 }
 
-/** {@inheritdoc} */
-int layer_norm_backward(struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input) {
-  // Validate the pointers.
-  if (layer_norm_backward_has_null_pointer(layer_norm, input, d_output, d_gain, d_shift, d_input)) {
-    fprintf(stderr, "Error: a pointer is NULL in layer_norm_backward().\n");
-    return 1;
-  }
-
+/**
+ * Compute the gradients of one row. The caller has checked the pointers.
+ *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
+ * @param const double *input
+ *   The row's input, one value per feature.
+ * @param const double *d_output
+ *   The row's output gradient.
+ * @param double *d_gain
+ *   The gain gradient of this row.
+ * @param double *d_shift
+ *   The shift gradient of this row.
+ * @param double *d_input
+ *   The row's input gradient.
+ */
+static void compute_row_gradients(const struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input) {
   // Recompute the mean and the reciprocal standard deviation from the input,
   // so the backward carries no state of the forward.
   double sum = 0.0;
@@ -186,6 +210,17 @@ int layer_norm_backward(struct layer_norm *layer_norm, const double *input, cons
     double remainder = centered - correction;
     d_input[i] = rstd * remainder;
   }
+}
+
+/** {@inheritdoc} */
+int layer_norm_backward(struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input) {
+  // Validate the pointers.
+  if (layer_norm_backward_has_null_pointer(layer_norm, input, d_output, d_gain, d_shift, d_input)) {
+    fprintf(stderr, "Error: a pointer is NULL in layer_norm_backward().\n");
+    return 1;
+  }
+
+  compute_row_gradients(layer_norm, input, d_output, d_gain, d_shift, d_input);
 
   // The backward pass is done.
   return 0;
@@ -206,9 +241,7 @@ int layer_norm_forward_rows(struct layer_norm *layer_norm, const double *input, 
   // One row at a time: the LayerNorm normalizes one row's features.
   for (int t = 0; t < rows; t++) {
     size_t row_offset = (size_t)t * (size_t)layer_norm->features;
-    if (layer_norm_forward(layer_norm, &input[row_offset], &output[row_offset]) != 0) {
-      return 1;
-    }
+    normalize_row(layer_norm, &input[row_offset], &output[row_offset]);
   }
 
   // The forward pass is done.
@@ -266,15 +299,12 @@ int layer_norm_backward_rows(struct layer_norm *layer_norm, const double *input,
     d_shift[i] = 0.0;
   }
 
-  // One row at a time: the LayerNorm's own backward computes the row's
-  // gradients into the scratch, and the row adds them to the block's sums.
-  // The input gradient is the LayerNorm's own, per row: the normalization
-  // couples a row's features, never two rows.
+  // One row at a time: its gradients go into the scratch, and from there into
+  // the block's sums. The input gradient needs no sum: the normalization couples
+  // a row's features, never two rows.
   for (int t = 0; t < rows; t++) {
     size_t row_offset = (size_t)t * (size_t)layer_norm->features;
-    if (layer_norm_backward(layer_norm, &input[row_offset], &d_output[row_offset], d_gain_scratch, d_shift_scratch, &d_input[row_offset]) != 0) {
-      return 1;
-    }
+    compute_row_gradients(layer_norm, &input[row_offset], &d_output[row_offset], d_gain_scratch, d_shift_scratch, &d_input[row_offset]);
     for (int i = 0; i < layer_norm->features; i++) {
       d_gain[i] = d_gain[i] + d_gain_scratch[i];
       d_shift[i] = d_shift[i] + d_shift_scratch[i];

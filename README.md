@@ -1,5 +1,9 @@
 # liblayernorm
 
+| **Language** | **Coverage** |
+|---|---|
+| ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/liblayernorm/actions/workflows/unit-tests.yml) |
+
 A C library with the layer normalization of neural networks (Ba, Kiros and Hinton, 2016): it
 subtracts the mean of a row of values, divides by their standard deviation, then scales and shifts
 them by a gain and a shift that are learned.
