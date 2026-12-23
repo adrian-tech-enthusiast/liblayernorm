@@ -1,0 +1,21 @@
+# The lines and branches that no test runs; c-library-ci's README explains the check.
+# <file> | <function> | <the line's text> | <the reason>
+src/layernorm.c | layer_norm_create | if (layer_norm == NULL) { | no test yet
+src/layernorm.c | layer_norm_create | fprintf(stderr, "Error: could not allocate the LayerNorm.\n"); | no test yet
+src/layernorm.c | layer_norm_create | return NULL; | no test yet
+src/layernorm.c | layer_norm_create | if (parameter_count > SIZE_MAX / sizeof(double)) { | no test yet
+src/layernorm.c | layer_norm_create | fprintf(stderr, "Error: the LayerNorm would need more memory than addressable.\n"); | no test yet
+src/layernorm.c | layer_norm_create | free(layer_norm); | no test yet
+src/layernorm.c | layer_norm_create | return NULL; | no test yet
+src/layernorm.c | layer_norm_create | if (layer_norm->gain == NULL || layer_norm->shift == NULL) { | no test yet
+src/layernorm.c | layer_norm_create | fprintf(stderr, "Error: could not allocate the LayerNorm's gain or shift.\n"); | no test yet
+src/layernorm.c | layer_norm_create | free(layer_norm->gain); | no test yet
+src/layernorm.c | layer_norm_create | free(layer_norm->shift); | no test yet
+src/layernorm.c | layer_norm_create | free(layer_norm); | no test yet
+src/layernorm.c | layer_norm_create | return NULL; | no test yet
+src/layernorm.c | layer_norm_forward | if (layer_norm == NULL || input == NULL || output == NULL) { | no test yet
+src/layernorm.c | layer_norm_backward_has_null_pointer | if (layer_norm == NULL || input == NULL || d_output == NULL || d_gain == NULL || d_shift == NULL || d_input == NULL) { | no test yet
+src/layernorm.c | layer_norm_forward_rows | if (layer_norm_forward(layer_norm, &input[row_offset], &output[row_offset]) != 0) { | no test yet
+src/layernorm.c | layer_norm_forward_rows | return 1; | no test yet
+src/layernorm.c | layer_norm_backward_rows | if (layer_norm_backward(layer_norm, &input[row_offset], &d_output[row_offset], d_gain_scratch, d_shift_scratch, &d_input[row_offset]) != 0) { | no test yet
+src/layernorm.c | layer_norm_backward_rows | return 1; | no test yet
