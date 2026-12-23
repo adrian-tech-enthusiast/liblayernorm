@@ -7,10 +7,10 @@
  * A LayerNorm normalizes the features of one vector and applies a learned
  * gain and shift:
  *
- * Formula: y_i = gain_i * (x_i - mean) / sqrt(var + eps) + shift_i
+ * Formula: y_i = gain_i * (x_i - mean) / sqrt(variance + eps) + shift_i
  *
- * where mean and var are the mean and the biased (population) variance of
- * the input over its features, var = (1/N) * sum_i (x_i - mean)^2, and eps
+ * where mean and variance are the mean and the biased (population) variance of
+ * the input over its features, variance = (1/N) * sum_i (x_i - mean)^2, and eps
  * is the variance epsilon named LAYER_NORM_EPSILON (1e-5), which keeps the
  * divisor away from zero. The gain starts at 1 and the shift at 0, the
  * standard initialization.
@@ -52,7 +52,7 @@ struct layer_norm {
  * The variance epsilon of the LayerNorm, named here and used by the forward
  * pass.
  *
- * It keeps the divisor sqrt(var + eps) away from zero; 1e-5 is the value the
+ * It keeps the divisor sqrt(variance + eps) away from zero; 1e-5 is the value the
  * common implementations use by default.
  */
 #define LAYER_NORM_EPSILON 1e-5
@@ -61,13 +61,13 @@ struct layer_norm {
  * Create a new LayerNorm over the given number of features.
  *
  * The gain starts at 1 and the shift at 0, the standard initialization.
- * The features must be positive, otherwise the function returns NULL.
  *
  * @param int features
  *   The number of features normalized together.
  *
  * @return struct layer_norm*
- *   The pointer to the new LayerNorm; otherwise NULL.
+ *   The new LayerNorm, which layer_norm_destroy() frees. NULL for fewer than one
+ *   feature, or when the memory is missing.
  */
 struct layer_norm *layer_norm_create(int features);
 
@@ -82,14 +82,14 @@ struct layer_norm *layer_norm_create(int features);
 void layer_norm_destroy(struct layer_norm *layer_norm);
 
 /**
- * Forward pass: y = gain * (x - mean) / sqrt(var + eps) + shift.
+ * Forward pass: y = gain * (x - mean) / sqrt(variance + eps) + shift.
  *
  * Formula: mean = (1/N) * sum_i x_i
- * Formula: var = (1/N) * sum_i (x_i - mean)^2
- * Formula: rstd = 1 / sqrt(var + eps)
- * Formula: y_i = gain_i * (x_i - mean) * rstd + shift_i
+ * Formula: variance = (1/N) * sum_i (x_i - mean)^2
+ * Formula: reciprocal_deviation = 1 / sqrt(variance + eps)
+ * Formula: y_i = gain_i * (x_i - mean) * reciprocal_deviation + shift_i
  *
- * @param struct layer_norm *layer_norm
+ * @param const struct layer_norm *layer_norm
  *   The LayerNorm.
  * @param const double *input
  *   The input vector, features values.
@@ -102,29 +102,29 @@ void layer_norm_destroy(struct layer_norm *layer_norm);
  * @see https://arxiv.org/abs/1607.06450 Ba, Kiros and Hinton, "Layer
  *   Normalization", 2016.
  */
-int layer_norm_forward(struct layer_norm *layer_norm, const double *input, double *output);
+int layer_norm_forward(const struct layer_norm *layer_norm, const double *input, double *output);
 
 /**
  * Backward pass: the gradients of the LayerNorm.
  *
  * Given the gradient of the loss L with respect to the output, d_output,
- * this call's gradient contributions are. With x_hat_i = (x_i - mean) * rstd
+ * this call's gradient contributions are. With x_hat_i = (x_i - mean) * reciprocal_deviation
  * the normalized input, d_gain_i and d_shift_i the parameter gradients, and
  * the two means over the features:
  *
  * Formula: d_shift_i = d_output_i
  * Formula: d_gain_i = d_output_i * x_hat_i
- * Formula: d_input_i = rstd * (d_output_i * gain_i - mean_d - x_hat_i * mean_dx)
+ * Formula: d_input_i = reciprocal_deviation * (d_output_i * gain_i - mean_d - x_hat_i * mean_dx)
  *   where d_output_i * gain_i is dx_hat_i, mean_d = (1/N) * sum_i dx_hat_i
  *   and mean_dx = (1/N) * sum_i dx_hat_i * x_hat_i.
  *
- * The backward is stateless: it recomputes mean and rstd from the input it
+ * The backward is stateless: it recomputes mean and reciprocal_deviation from the input it
  * is given, so it works after any forward. The gradients are written into
  * the caller-provided buffers; the caller accumulates them across calls.
  * The buffers hold features values each, and input holds the same input
  * vector the forward pass used.
  *
- * @param struct layer_norm *layer_norm
+ * @param const struct layer_norm *layer_norm
  *   The LayerNorm.
  * @param const double *input
  *   The input vector of the forward pass, features values.
@@ -142,7 +142,7 @@ int layer_norm_forward(struct layer_norm *layer_norm, const double *input, doubl
  *
  * @see layer_norm_forward
  */
-int layer_norm_backward(struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input);
+int layer_norm_backward(const struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input);
 
 /**
  * Forward pass over a block of rows: the LayerNorm applied to every row.
@@ -155,7 +155,7 @@ int layer_norm_backward(struct layer_norm *layer_norm, const double *input, cons
  * The input matrix is rows x features and the output matrix is
  * rows x features, both row-major, the layer's dimensions.
  *
- * @param struct layer_norm *layer_norm
+ * @param const struct layer_norm *layer_norm
  *   The LayerNorm.
  * @param const double *input
  *   The input matrix of the block, rows x features, row-major.
@@ -170,7 +170,7 @@ int layer_norm_backward(struct layer_norm *layer_norm, const double *input, cons
  *
  * @see layer_norm_forward
  */
-int layer_norm_forward_rows(struct layer_norm *layer_norm, const double *input, double *output, int rows);
+int layer_norm_forward_rows(const struct layer_norm *layer_norm, const double *input, double *output, int rows);
 
 /**
  * Backward pass over a block of rows: the gradients of the LayerNorm applied
@@ -186,7 +186,7 @@ int layer_norm_forward_rows(struct layer_norm *layer_norm, const double *input, 
  * rows x features and row-major; d_output, d_input and the scratch buffers
  * match those dimensions, the parameter buffers hold features values.
  *
- * @param struct layer_norm *layer_norm
+ * @param const struct layer_norm *layer_norm
  *   The LayerNorm.
  * @param const double *input
  *   The input matrix of the block's forward pass, rows x features,
@@ -215,7 +215,7 @@ int layer_norm_forward_rows(struct layer_norm *layer_norm, const double *input, 
  *
  * @see layer_norm_backward
  */
-int layer_norm_backward_rows(struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input, double *d_gain_scratch, double *d_shift_scratch, int rows);
+int layer_norm_backward_rows(const struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input, double *d_gain_scratch, double *d_shift_scratch, int rows);
 
 /**
  * Accessor to the LayerNorm's gain.
