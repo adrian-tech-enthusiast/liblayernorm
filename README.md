@@ -31,17 +31,14 @@ You need a C compiler, such as `gcc` or `clang`. This library comes first:
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/liblayernorm/releases). These commands
-install version 2.0.0 with the [GitHub CLI](https://cli.github.com), because the repository is
-private:
+install version 2.0.0:
 
 1. Download the library and its header:
 
    ```bash
    VERSION=v2.0.0
-   gh release download $VERSION -R adrian-tech-enthusiast/liblayernorm -p liblayernorm.so
-   gh api -H "Accept: application/vnd.github.raw" "repos/adrian-tech-enthusiast/liblayernorm/contents/include/layernorm.h?ref=$VERSION" > layernorm.h
-   sudo cp liblayernorm.so /usr/local/lib/
-   sudo cp layernorm.h /usr/local/include/
+   sudo curl -fL https://github.com/adrian-tech-enthusiast/liblayernorm/releases/download/$VERSION/liblayernorm.so -o /usr/local/lib/liblayernorm.so
+   sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/liblayernorm/$VERSION/include/layernorm.h -o /usr/local/include/layernorm.h
    ```
 
 2. Tell the system where it is. The second command prints the path when it is found:
