@@ -1,3 +1,18 @@
+/**
+ * @file layernorm.h
+ * @brief Layer normalization of neural networks: the forward and the backward
+ * pass, over one row of values or over many.
+ *
+ * The forward pass is formulas 15 and 16 of Ba, Kiros and Hinton, with a small
+ * number added under the square root. A transformer uses it as section 3.1 of
+ * Vaswani et al. says.
+ *
+ * @see https://arxiv.org/abs/1607.06450
+ *   Ba, J. L., Kiros, J. R. and Hinton, G. E. (2016). Layer Normalization.
+ * @see https://arxiv.org/abs/1706.03762
+ *   Vaswani, A. et al. (2017). Attention Is All You Need.
+ */
+
 #ifndef LAYERNORM_H
 #define LAYERNORM_H
 
@@ -12,17 +27,19 @@
  * where mean and variance are the mean and the biased (population) variance of
  * the input over its features, variance = (1/N) * sum_i (x_i - mean)^2, and eps
  * is the variance epsilon named LAYER_NORM_EPSILON (1e-5), which keeps the
- * divisor away from zero. The gain starts at 1 and the shift at 0, the
- * standard initialization.
+ * divisor away from zero. The gain starts at 1 and the shift at 0.
+ *
+ * These are formulas 15 and 16 of Ba, Kiros and Hinton, where the gain is alpha
+ * and the shift is the bias beta. The paper adds nothing to the variance. The
+ * start at 1 and 0 is the default of its section 6.
  *
  * The layer owns its gain and shift; layer_norm_destroy releases both. A
  * program reads and writes the parameter values through the layer_norm_gain
  * and layer_norm_shift accessors, never through the fields below, so the
  * storage can change without breaking it.
  *
- * @see https://arxiv.org/abs/1607.06450 Ba, Kiros and Hinton, "Layer
- *   Normalization", 2016; Vaswani et al., "Attention Is All You Need", 2017,
- *   section 3.1.3.
+ * @see https://arxiv.org/abs/1607.06450
+ *   Ba, Kiros and Hinton, 2016, formulas 15 and 16, and section 6.
  */
 struct layer_norm {
 
@@ -60,7 +77,8 @@ struct layer_norm {
 /**
  * Create a new LayerNorm over the given number of features.
  *
- * The gain starts at 1 and the shift at 0, the standard initialization.
+ * The gain starts at 1 and the shift at 0, the default of section 6 of Ba, Kiros
+ * and Hinton.
  *
  * @param int features
  *   The number of features normalized together.
@@ -99,8 +117,8 @@ void layer_norm_destroy(struct layer_norm *layer_norm);
  * @return int
  *   Returns 0 on success, 1 on error (a NULL argument).
  *
- * @see https://arxiv.org/abs/1607.06450 Ba, Kiros and Hinton, "Layer
- *   Normalization", 2016.
+ * @see https://arxiv.org/abs/1607.06450
+ *   Ba, Kiros and Hinton, 2016, formulas 15 and 16.
  */
 int layer_norm_forward(const struct layer_norm *layer_norm, const double *input, double *output);
 
@@ -117,6 +135,9 @@ int layer_norm_forward(const struct layer_norm *layer_norm, const double *input,
  * Formula: d_input_i = reciprocal_deviation * (d_output_i * gain_i - mean_d - x_hat_i * mean_dx)
  *   where d_output_i * gain_i is dx_hat_i, mean_d = (1/N) * sum_i dx_hat_i
  *   and mean_dx = (1/N) * sum_i dx_hat_i * x_hat_i.
+ *
+ * The paper doesn't write these down. They follow from the forward pass by the
+ * chain rule.
  *
  * The backward is stateless: it recomputes mean and reciprocal_deviation from the input it
  * is given, so it works after any forward. The gradients are written into
