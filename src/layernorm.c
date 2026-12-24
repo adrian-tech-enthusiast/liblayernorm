@@ -35,8 +35,8 @@ struct layer_norm *layer_norm_create(int features) {
     return NULL;
   }
 
-  // Init LayerNorm object properties: the dimension, and the standard
-  // initialization, the gains at 1 and the shifts at 0.
+  // Init LayerNorm object properties: the dimension, and the start of Ba, Kiros
+  // and Hinton, section 6: the gains at 1 and the shifts at 0.
   layer_norm->features = features;
   for (int i = 0; i < features; i++) {
     layer_norm->gain[i] = 1.0;
@@ -74,14 +74,15 @@ void layer_norm_destroy(struct layer_norm *layer_norm) {
  *   The row's output, one value per feature.
  */
 static void normalize_row(const struct layer_norm *layer_norm, const double *input, double *output) {
-  // The mean of the input over its features.
+  // The mean of the input over its features. Ba, Kiros and Hinton, formula 16.
   double sum = 0.0;
   for (int i = 0; i < layer_norm->features; i++) {
     sum = sum + input[i];
   }
   double mean = sum / (double)layer_norm->features;
 
-  // The biased (population) variance of the input over its features.
+  // The biased (population) variance of the input over its features, formula 16
+  // before its square root.
   double squared_sum = 0.0;
   for (int i = 0; i < layer_norm->features; i++) {
     double deviation = input[i] - mean;
@@ -89,10 +90,11 @@ static void normalize_row(const struct layer_norm *layer_norm, const double *inp
   }
   double variance = squared_sum / (double)layer_norm->features;
 
-  // The reciprocal standard deviation, kept away from zero by eps.
+  // The reciprocal standard deviation. The paper has no eps, which keeps the
+  // divisor away from zero.
   double reciprocal_deviation = 1.0 / sqrt(variance + LAYER_NORM_EPSILON);
 
-  // Normalize each feature, scale it by its gain and add its shift.
+  // Normalize each feature, scale it by its gain and add its shift: formula 15.
   for (int i = 0; i < layer_norm->features; i++) {
     double deviation = input[i] - mean;
     double normalized = deviation * reciprocal_deviation;

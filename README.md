@@ -4,20 +4,40 @@
 |---|---|
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/liblayernorm/actions/workflows/unit-tests.yml) |
 
-A C library with the layer normalization of neural networks (Ba, Kiros and Hinton, 2016): it
-subtracts the mean of a row of values, divides by their standard deviation, then scales and shifts
-them by a gain and a shift that are learned.
+A C library with the layer normalization of neural networks, as in
+[Ba, Kiros and Hinton (2016)](https://arxiv.org/abs/1607.06450): it subtracts the mean of a row of
+values, divides by their standard deviation, then scales and shifts them by a gain and a shift that
+are learned.
 
 ## Features
 
 - **Known answers and gradient checks:** the tests compare both passes with values computed by hand
   and with finite differences.
-- **The standard LayerNorm:** the population variance with `LAYER_NORM_EPSILON` (1e-5) added to it,
-  the gain starting at 1 and the shift at 0 (see API).
+- **The usual start and divisor:** the gain starts at 1 and the shift at 0, and
+  `LAYER_NORM_EPSILON` (1e-5) is added to the population variance.
 - **A backward pass without state:** it computes the mean and the standard deviation again from the
   input it is given, so it works after any forward pass.
 - **Many rows at once:** `layer_norm_forward_rows()` and `layer_norm_backward_rows()` run over each
   row of a block. The gradients of the gain and the shift are summed over the rows.
+
+## Standards and papers
+
+| Source | What the library takes from it | Where |
+|---|---|---|
+| Jimmy Lei Ba, Jamie Ryan Kiros and Geoffrey E. Hinton, [Layer Normalization](https://arxiv.org/abs/1607.06450) (2016), formulas 15 and 16 | the forward pass | `layer_norm_forward()` |
+| the same paper, section 6 | the gain starts at 1, and the shift at 0 | `layer_norm_create()` |
+
+What is different:
+
+- **The divisor:** the paper divides by the standard deviation. This library adds
+  `LAYER_NORM_EPSILON` (1e-5) to the variance before it takes the square root, so a row of equal
+  values doesn't divide by 0.
+- **The name of the shift:** the paper calls it the bias.
+- **The backward pass:** the paper doesn't write the gradients down. They follow from the two formulas
+  by the chain rule, and the tests compare them with finite differences.
+
+A transformer has this layer after each of its sub-layers:
+[Attention Is All You Need](https://arxiv.org/abs/1706.03762) (Vaswani et al., 2017), section 3.1.
 
 ## Requirements
 
@@ -143,12 +163,6 @@ d_input_i = reciprocal_deviation * (dx_hat_i - mean_d - x_hat_i * mean_dx)
 
 where `x_hat_i = (x_i - mean) * reciprocal_deviation` is the normalized input, `dx_hat_i = d_output_i * g_i`,
 `mean_d = (1/N) * sum_i dx_hat_i` and `mean_dx = (1/N) * sum_i dx_hat_i * x_hat_i`.
-
-## References
-
-- Jimmy Lei Ba, Jamie Ryan Kiros and Geoffrey E. Hinton, "Layer Normalization" (2016).
-  <https://arxiv.org/abs/1607.06450>
-- Ashish Vaswani et al., "Attention Is All You Need" (2017). <https://arxiv.org/abs/1706.03762>
 
 ## License
 

@@ -1,8 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#include <test.h>
 #include "../include/layernorm.h"
-#include "unit_test_callbacks.h"
 #include "layernorm_unit_tests.h"
 
 /**
@@ -93,15 +93,10 @@ static double layer_norm_rows_sum_objective(struct layer_norm *layer_norm, const
  *   The refused call, said in plain words.
  *
  * @return int
- *   Returns EXIT_SUCCESS when the call failed, otherwise EXIT_FAILURE.
+ *   The number of failed checks.
  */
 static int check_layer_norm_rows_call_refused(int result, const char *what) {
-  if (result == 1) {
-    printf("LayerNorm: the row functions refuse %s\n  Result:   Test Passed\n\n", what);
-    return EXIT_SUCCESS;
-  }
-  printf("LayerNorm: the row functions refuse %s\n  Result:   Test Failed\n\n", what);
-  return EXIT_FAILURE;
+  return unit_test_report("the refused call", result == 1, what);
 }
 
 /**
@@ -114,18 +109,10 @@ static int check_layer_norm_create_validation(void) {
   int failures = 0;
 
   // Invalid dimensions give no LayerNorm.
-  if (layer_norm_create(0) != NULL) {
-    printf("LayerNorm: create rejects a zero features\n  Result:   Test Failed\n\n");
-    failures = failures + 1;
-  } else {
-    printf("LayerNorm: create rejects a zero features\n  Result:   Test Passed\n\n");
-  }
-  if (layer_norm_create(-2) != NULL) {
-    printf("LayerNorm: create rejects a negative features\n  Result:   Test Failed\n\n");
-    failures = failures + 1;
-  } else {
-    printf("LayerNorm: create rejects a negative features\n  Result:   Test Passed\n\n");
-  }
+  const struct layer_norm *refused = layer_norm_create(0);
+  failures += unit_test_report("layer_norm_create()", refused == NULL, "it refuses 0 features");
+  refused = layer_norm_create(-2);
+  failures += unit_test_report("layer_norm_create()", refused == NULL, "it refuses a negative number of features");
 
   // Destroying NULL does nothing and must not crash.
   layer_norm_destroy(NULL);
@@ -786,18 +773,10 @@ static int check_layer_norm_validation(void) {
   int failures = 0;
 
   // A NULL LayerNorm has no storage, and no function works on it.
-  if (layer_norm_gain(NULL) != NULL) {
-    printf("LayerNorm: gain(NULL) gives no storage\n  Result:   Test Failed\n\n");
-    failures = failures + 1;
-  } else {
-    printf("LayerNorm: gain(NULL) gives no storage\n  Result:   Test Passed\n\n");
-  }
-  if (layer_norm_shift(NULL) != NULL) {
-    printf("LayerNorm: shift(NULL) gives no storage\n  Result:   Test Failed\n\n");
-    failures = failures + 1;
-  } else {
-    printf("LayerNorm: shift(NULL) gives no storage\n  Result:   Test Passed\n\n");
-  }
+  const double *storage = layer_norm_gain(NULL);
+  failures += unit_test_report("layer_norm_gain()", storage == NULL, "no LayerNorm has no gain");
+  storage = layer_norm_shift(NULL);
+  failures += unit_test_report("layer_norm_shift()", storage == NULL, "no LayerNorm has no shift");
 
   // A real LayerNorm refuses a NULL argument anywhere.
   struct layer_norm *layer_norm = layer_norm_create(2);
@@ -811,12 +790,8 @@ static int check_layer_norm_validation(void) {
   double d_gain[2];
   double d_shift[2];
   double d_input[2];
-  if (layer_norm_function_accepts_null_argument(layer_norm, input, output, d_output, d_gain, d_shift, d_input)) {
-    printf("LayerNorm: the functions fail on a NULL argument\n  Result:   Test Failed\n\n");
-    failures = failures + 1;
-  } else {
-    printf("LayerNorm: the functions fail on a NULL argument\n  Result:   Test Passed\n\n");
-  }
+  const int accepts_one = layer_norm_function_accepts_null_argument(layer_norm, input, output, d_output, d_gain, d_shift, d_input);
+  failures += unit_test_report("LayerNorm", accepts_one == 0, "the functions refuse each NULL argument");
 
   layer_norm_destroy(layer_norm);
   if (failures > 0) {
