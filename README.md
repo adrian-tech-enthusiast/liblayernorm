@@ -82,7 +82,8 @@ gcc -o my_program my_program.c liblayernorm.a liballocator.a -lm
 
 To build both yourself, clone the repository and run `.github/build.sh install`, which writes to
 `/usr/local`, or to the folder in `PREFIX`. It compiles with `-ffp-contract=off`, so a row gives the
-same bits on every machine. Without this option, the last digits can differ.
+same bits with every instruction set of a 64-bit x86 machine. Without this option, the last digits
+can differ.
 
 ## Usage
 
@@ -152,6 +153,7 @@ static int train_once(struct layer_norm *layer_norm, const double *input, const 
   for (int i = 0; i < 12; i++) {
     d_output[i] = output[i] - target[i];
   }
+  // There is no d_input: nothing stands before this LayerNorm that needs the gradient of its input.
   const struct layer_norm_backward_pass pass = {
     .input = input,
     .d_output = d_output,
@@ -236,7 +238,9 @@ A function that returns an `int` status gives 0 when it did its work. It gives 1
 nothing when a pointer is NULL where one is needed, when the number of rows is below 1 or so large
 that a `size_t` can't hold the size of an array, or when an array that it writes shares memory
 with another array of the call or with the LayerNorm. One case is allowed: the output of the
-forward pass can be the array of the input itself.
+forward pass can be the array of the input itself. The input is gone then, and the backward pass
+needs it. So a program that trains uses two arrays: with one, `layer_norm_backward()` can't notice
+it, and gives wrong gradients.
 
 Several threads can use one LayerNorm at the same time, each with its own arrays, as long as nobody
 writes a gain or a shift.
@@ -281,10 +285,15 @@ These calls compile as before, or with the new struct, and answer otherwise:
 standard deviation of 1, about one result in four is another number than in version 2, by less than
 3e-15. So a training that starts again from the same numbers doesn't end with the same bits.
 
-One row at a time takes longer than in version 2, because each call looks at its arrays first: for
-16 features, the forward pass takes 59 ns in place of 30, and the backward pass 103 in place of 59.
-For 512 features, the forward pass takes the same time, and the backward pass 1.9 µs in place of
-1.6. A program with many rows gives them to one call, which takes at most a little longer.
+**One row at a time takes longer than in version 2,** because each call looks at its arrays first. A
+program with many rows gives them to one call, which takes at most a little longer. For one row, in
+ns, version 2 → version 3:
+
+| Features | Forward, a call for each row | Forward, 32 rows in a call | Backward, a call for each row | Backward, 32 rows in a call |
+|---|---|---|---|---|
+| 2 | 11 → 33 | 10 → 13 | 19 → 68 | 20 → 23 |
+| 16 | 35 → 63 | 35 → 49 | 70 → 117 | 79 → 80 |
+| 512 | 1170 → 1220 | 1180 → 1205 | 1790 → 2200 | 1990 → 2060 |
 
 Version 3 needs liballocator 2.3.0 or later.
 

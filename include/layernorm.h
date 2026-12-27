@@ -140,7 +140,9 @@ double *layer_norm_shift(const struct layer_norm *layer_norm);
  * @param const double *input
  *   The input, one value per feature.
  * @param double *output
- *   The place for the output, one value per feature. The input's own array is allowed.
+ *   The place for the output, one value per feature. The input's own array is allowed. The
+ *   input is gone then, and layer_norm_backward() needs it: a program that trains uses two
+ *   arrays.
  *
  * @return int
  *   0 on success; 1 when the call is refused.
@@ -160,7 +162,7 @@ int layer_norm_forward(const struct layer_norm *layer_norm, const double *input,
  *   The input, rows x features values, row-major.
  * @param double *output
  *   The place for the output, rows x features values, row-major. The input's own array is
- *   allowed.
+ *   allowed, but not for a program that trains, as with layer_norm_forward().
  * @param int rows
  *   The number of rows, at least 1.
  *

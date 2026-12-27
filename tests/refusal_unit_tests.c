@@ -117,7 +117,7 @@ static int check_forward_passes(void) {
     const struct refused_pass *test = &refused_forward_passes[i];
     double output[ARRAY_ROWS * FEATURES];
     unit_test_mark_values(output, ARRAY_ROWS * FEATURES, sizeof(double));
-    double *place = (test->has_place == 1) ? output : NULL;
+    double *place = (test->has_place != 0) ? output : NULL;
     int status = layer_norm_forward_rows(test->layer_norm, test->input, place, test->rows);
     size_t change_count = unit_test_count_changes(output, ARRAY_ROWS * FEATURES, sizeof(double));
     failure_count += unit_test_report("layer_norm_forward_rows() refuses", status == 1 && change_count == 0, test->reason);
