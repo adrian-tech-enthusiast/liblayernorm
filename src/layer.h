@@ -1,6 +1,8 @@
 /**
  * @file layer.h
- * @brief What a LayerNorm holds. Only the library itself sees it.
+ * @brief What a LayerNorm holds, and what the passes ask about its size.
+ *
+ * Only the library itself sees it.
  */
 #ifndef LAYER_H
 #define LAYER_H
@@ -53,6 +55,6 @@ struct layer_norm {
  * @return int
  *   1 from one row on, as long as a size_t can hold the size of the rows; otherwise 0.
  */
-int layer_norm_takes_rows(const struct layer_norm *layer_norm, int rows);
+int layer_norm_internal_can_take_rows(const struct layer_norm *layer_norm, int rows);
 
 #endif // LAYER_H

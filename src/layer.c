@@ -18,6 +18,11 @@
 _Static_assert(INT_MAX == 2147483647, "liblayernorm needs an int of 32 bits: it counts the features and the rows");
 _Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "liblayernorm needs the usual double of 64 bits (IEEE 754): its results depend on how that rounds");
 
+/** {@inheritdoc} */
+int layer_norm_internal_can_take_rows(const struct layer_norm *layer_norm, int rows) {
+  return rows >= 1 && (size_t)rows <= layer_norm->most_rows;
+}
+
 /**
  * Set the gains to 1 and the shifts to 0: the start of Ba, Kiros and Hinton, section 6.
  *
@@ -61,11 +66,6 @@ void layer_norm_destroy(struct layer_norm *layer_norm) {
   allocator_free(layer_norm->gain);
   allocator_free(layer_norm->shift);
   allocator_free(layer_norm);
-}
-
-/** {@inheritdoc} */
-int layer_norm_takes_rows(const struct layer_norm *layer_norm, int rows) {
-  return rows >= 1 && (size_t)rows <= layer_norm->most_rows;
 }
 
 /** {@inheritdoc} */

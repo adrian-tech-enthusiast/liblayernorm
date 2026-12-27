@@ -1,6 +1,8 @@
 /**
  * @file forward.c
  * @brief The forward pass, for one row and for many.
+ *
+ * Each row is normalized for itself: with its own mean and its own deviation.
  */
 
 #include <stddef.h>
@@ -8,27 +10,6 @@
 #include "../include/layernorm.h"
 #include "layer.h"
 #include "statistics.h"
-
-/**
- * Normalize one row, scale it by the gain and add the shift: formula 15 of Ba, Kiros and
- * Hinton. The caller has checked the arrays.
- *
- * @param const struct layer_norm *layer_norm
- *   The LayerNorm.
- * @param const double *input
- *   The row's input, one value per feature.
- * @param double *output
- *   The row's output, one value per feature. It can be the input's array: each value is read
- *   before its result is written.
- */
-static void normalize_row(const struct layer_norm *layer_norm, const double *input, double *output) {
-  struct row_statistics statistics = layer_norm_find_statistics(input, layer_norm->features);
-  for (int i = 0; i < layer_norm->features; i++) {
-    double normalized = layer_norm_normalize(statistics, input[i]);
-    double scaled = layer_norm->gain[i] * normalized;
-    output[i] = scaled + layer_norm->shift[i];
-  }
-}
 
 /**
  * Tell whether the place for the output is allowed: it is the input's own array, or shares no
@@ -58,9 +39,25 @@ static int is_output_allowed(const struct layer_norm *layer_norm, const double *
   return allocator_blocks_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
 }
 
-/** {@inheritdoc} */
-int layer_norm_forward(const struct layer_norm *layer_norm, const double *input, double *output) {
-  return layer_norm_forward_rows(layer_norm, input, output, 1);
+/**
+ * Normalize one row, scale it by the gain and add the shift: formula 15 of Ba, Kiros and
+ * Hinton. The caller has checked the arrays.
+ *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
+ * @param const double *input
+ *   The row's input, one value per feature.
+ * @param double *output
+ *   The row's output, one value per feature. It can be the input's array: each value is read
+ *   before its result is written.
+ */
+static void normalize_row(const struct layer_norm *layer_norm, const double *input, double *output) {
+  struct row_statistics statistics = layer_norm_internal_find_statistics(input, layer_norm->features);
+  for (int i = 0; i < layer_norm->features; i++) {
+    double normalized = layer_norm_internal_normalize(statistics, input[i]);
+    double scaled = layer_norm->gain[i] * normalized;
+    output[i] = scaled + layer_norm->shift[i];
+  }
 }
 
 /** {@inheritdoc} */
@@ -68,7 +65,7 @@ int layer_norm_forward_rows(const struct layer_norm *layer_norm, const double *i
   if (layer_norm == NULL || input == NULL || output == NULL) {
     return 1;
   }
-  if (!layer_norm_takes_rows(layer_norm, rows)) {
+  if (!layer_norm_internal_can_take_rows(layer_norm, rows)) {
     return 1;
   }
   if (!is_output_allowed(layer_norm, input, output, (size_t)rows)) {
@@ -79,4 +76,9 @@ int layer_norm_forward_rows(const struct layer_norm *layer_norm, const double *i
     normalize_row(layer_norm, &input[t * features], &output[t * features]);
   }
   return 0;
+}
+
+/** {@inheritdoc} */
+int layer_norm_forward(const struct layer_norm *layer_norm, const double *input, double *output) {
+  return layer_norm_forward_rows(layer_norm, input, output, 1);
 }

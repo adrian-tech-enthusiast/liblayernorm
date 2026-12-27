@@ -259,6 +259,29 @@ gives NaN for its whole output, and for the gradients of its input and of the ga
 `LAYER_NORM_EPSILON` is `1e-5`, the value the common implementations use by default. It is added to
 the variance, and keeps the divisor away from zero.
 
+## How it is built
+
+The library has four parts, one file each in `src/`. Each file calls only those above it in this
+table:
+
+| File | Its part |
+|---|---|
+| `layer.c` | the memory of a LayerNorm, the start of its gain and its shift, and the way to both |
+| `statistics.c` | the mean and the standard deviation of a row, with the correction that keeps the digits of a row far from 0 |
+| `forward.c` | the forward pass: the output |
+| `backward.c` | the backward pass: the gradients of the input, the gain and the shift |
+
+This is the way of `layer_norm_forward_rows()`:
+
+1. It asks `layer.c` whether the arrays of so many rows are possible, and liballocator whether the
+   output shares memory with the input, the gain or the shift.
+2. For one row after the other, `statistics.c` finds the mean and the deviation.
+3. It takes the mean away from each value, divides it by the deviation, multiplies it by its gain,
+   and adds its shift.
+
+`layer_norm_backward_rows()` goes the same way, and finds the same mean and deviation again. So it
+needs nothing from the forward pass but the input.
+
 ## From version 2 to version 3
 
 The compiler reports each use of a field that is gone, and each call with other arguments.
@@ -297,11 +320,18 @@ ns, version 2 → version 3:
 
 Version 3 needs liballocator 2.3.0 or later.
 
+## Contributing
+
+Bug reports and pull requests are welcome.
+
+1. Fork the repository, and create a branch for your change.
+2. Make the change with a test for it, and run `.github/build.sh`, which builds the library and runs
+   the tests.
+3. Open a pull request that says what you changed and why.
+
 ## License
 
-All rights are reserved: nobody may use, copy, change, merge, publish or distribute this library, or
-a part of it, without a separate written agreement with the copyright holder. See
-[LICENSE](LICENSE).
+This library is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
 
 ## Contact
 
