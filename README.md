@@ -286,7 +286,7 @@ standard deviation of 1, about one result in four is another number than in vers
 3e-15. So a training that starts again from the same numbers doesn't end with the same bits.
 
 **One row at a time takes longer than in version 2,** because each call looks at its arrays first. A
-program with many rows gives them to one call, which takes at most a little longer. For one row, in
+program with many rows gives them to one call, and the table shows what that saves. For one row, in
 ns, version 2 → version 3:
 
 | Features | Forward, a call for each row | Forward, 32 rows in a call | Backward, a call for each row | Backward, 32 rows in a call |
