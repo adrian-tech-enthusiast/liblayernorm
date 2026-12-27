@@ -224,15 +224,15 @@ Each function is described in [`include/layernorm.h`](include/layernorm.h).
 
 | Function | What it does |
 |---|---|
-| `struct layer_norm *layer_norm_create(int features)` | Creates a LayerNorm; the gain starts at 1 and the shift at 0; NULL for fewer than one feature, or when the memory is missing. |
+| `struct layer_norm* layer_norm_create(int features)` | Creates a LayerNorm; the gain starts at 1 and the shift at 0; NULL for fewer than one feature, or when the memory is missing. |
 | `void layer_norm_destroy(struct layer_norm *layer_norm)` | Frees a LayerNorm; NULL does nothing. |
 | `int layer_norm_forward(const struct layer_norm *layer_norm, const double *input, double *output)` | The forward pass for one row. |
 | `int layer_norm_forward_rows(const struct layer_norm *layer_norm, const double *input, double *output, int rows)` | The same for each of the `rows` rows of a row-major block. |
 | `int layer_norm_backward(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass)` | The gradients of the input, the gain and the shift for one row. |
 | `int layer_norm_backward_rows(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, int rows)` | The same for `rows` rows: the gradients of the gain and the shift are the sums over the rows. |
 | `int layer_norm_features(const struct layer_norm *layer_norm)` | The number of features; 0 for a NULL LayerNorm. |
-| `double *layer_norm_gain(const struct layer_norm *layer_norm)` | The gain, one value per feature, to read and to write; NULL for a NULL LayerNorm. |
-| `double *layer_norm_shift(const struct layer_norm *layer_norm)` | The shift, one value per feature, to read and to write; NULL for a NULL LayerNorm. |
+| `double* layer_norm_gain(const struct layer_norm *layer_norm)` | The gain, one value per feature, to read and to write; NULL for a NULL LayerNorm. |
+| `double* layer_norm_shift(const struct layer_norm *layer_norm)` | The shift, one value per feature, to read and to write; NULL for a NULL LayerNorm. |
 
 A function that returns an `int` status gives 0 when it did its work. It gives 1 and writes
 nothing when a pointer is NULL where one is needed, when the number of rows is below 1 or so large

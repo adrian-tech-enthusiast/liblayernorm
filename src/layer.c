@@ -37,7 +37,7 @@ static void start_parameters(struct layer_norm *layer_norm) {
 }
 
 /** {@inheritdoc} */
-struct layer_norm *layer_norm_create(int features) {
+struct layer_norm* layer_norm_create(int features) {
   if (features <= 0) {
     return NULL;
   }
@@ -74,11 +74,11 @@ int layer_norm_features(const struct layer_norm *layer_norm) {
 }
 
 /** {@inheritdoc} */
-double *layer_norm_gain(const struct layer_norm *layer_norm) {
+double* layer_norm_gain(const struct layer_norm *layer_norm) {
   return (layer_norm == NULL) ? NULL : layer_norm->gain;
 }
 
 /** {@inheritdoc} */
-double *layer_norm_shift(const struct layer_norm *layer_norm) {
+double* layer_norm_shift(const struct layer_norm *layer_norm) {
   return (layer_norm == NULL) ? NULL : layer_norm->shift;
 }
