@@ -27,32 +27,40 @@ static double find_mean(const double *values, int count) {
 }
 
 /**
- * Find the variance of some values: the mean of their squared deviations.
+ * Give the reciprocal of the standard deviation.
  *
- * @param const double *values
- *   The values.
- * @param int count
- *   The number of values, at least 1.
- * @param double mean
- *   Their mean.
+ * @param double variance
+ *   The variance.
  *
  * @return double
- *   The variance.
+ *   The reciprocal; NaN when the variance is no finite number. The reciprocal of an infinite one
+ *   would be 0, and the whole row would look like one of equal values.
  */
-static double find_variance(const double *values, int count, double mean) {
-  double squared_sum = 0.0;
-  for (int i = 0; i < count; i++) {
-    double deviation = values[i] - mean;
-    squared_sum = squared_sum + (deviation * deviation);
+static double find_reciprocal_deviation(double variance) {
+  if (!isfinite(variance)) {
+    return NAN;
   }
-  return squared_sum / (double)count;
+  // The paper adds nothing to the variance. Without it, a row of equal values divides by 0.
+  double deviation = sqrt(variance + LAYER_NORM_EPSILON);
+  return 1.0 / deviation;
 }
 
 /** {@inheritdoc} */
 struct row_statistics layer_norm_find_statistics(const double *values, int count) {
   double mean = find_mean(values, count);
-  double variance = find_variance(values, count, mean);
-  // The paper adds nothing to the variance. Without it, a row of equal values divides by 0.
-  double deviation = sqrt(variance + LAYER_NORM_EPSILON);
-  return (struct row_statistics){.mean = mean, .reciprocal_deviation = 1.0 / deviation};
+  double sum = 0.0;
+  double squared_sum = 0.0;
+  for (int i = 0; i < count; i++) {
+    double deviation = values[i] - mean;
+    sum = sum + deviation;
+    squared_sum = squared_sum + (deviation * deviation);
+  }
+  double correction = sum / (double)count;
+  double variance = (squared_sum / (double)count) - (correction * correction);
+  // For a very long row of equal values, the rounding can bring it below 0.
+  if (variance < 0.0) {
+    variance = 0.0;
+  }
+  double reciprocal_deviation = find_reciprocal_deviation(variance);
+  return (struct row_statistics){.mean = mean, .correction = correction, .reciprocal_deviation = reciprocal_deviation};
 }

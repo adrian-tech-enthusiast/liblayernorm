@@ -6,8 +6,10 @@
 #include <float.h>
 #include <limits.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <allocator.h>
 #include "../include/layernorm.h"
+#include "layer.h"
 
 /**
  * What the library assumes about the machine. A compiler that has it otherwise
@@ -39,6 +41,7 @@ struct layer_norm *layer_norm_create(int features) {
     return NULL;
   }
   layer_norm->features = features;
+  layer_norm->most_rows = SIZE_MAX / sizeof(double) / (size_t)features;
   // The allocator refuses a size that no size_t can hold.
   layer_norm->gain = allocator_allocate((size_t)features, sizeof(double));
   layer_norm->shift = allocator_allocate((size_t)features, sizeof(double));
@@ -58,6 +61,16 @@ void layer_norm_destroy(struct layer_norm *layer_norm) {
   allocator_free(layer_norm->gain);
   allocator_free(layer_norm->shift);
   allocator_free(layer_norm);
+}
+
+/** {@inheritdoc} */
+int layer_norm_takes_rows(const struct layer_norm *layer_norm, int rows) {
+  return rows >= 1 && (size_t)rows <= layer_norm->most_rows;
+}
+
+/** {@inheritdoc} */
+int layer_norm_features(const struct layer_norm *layer_norm) {
+  return (layer_norm == NULL) ? 0 : layer_norm->features;
 }
 
 /** {@inheritdoc} */
