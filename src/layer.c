@@ -1,0 +1,71 @@
+/**
+ * @file layer.c
+ * @brief A LayerNorm: its memory, the start of its gain and its shift, and the access to both.
+ */
+
+#include <float.h>
+#include <limits.h>
+#include <stddef.h>
+#include <allocator.h>
+#include "../include/layernorm.h"
+
+/**
+ * What the library assumes about the machine. A compiler that has it otherwise
+ * stops here with the message.
+ */
+_Static_assert(INT_MAX == 2147483647, "liblayernorm needs an int of 32 bits: it counts the features and the rows");
+_Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "liblayernorm needs the usual double of 64 bits (IEEE 754): its results depend on how that rounds");
+
+/**
+ * Set the gains to 1 and the shifts to 0: the start of Ba, Kiros and Hinton, section 6.
+ *
+ * @param struct layer_norm *layer_norm
+ *   The LayerNorm.
+ */
+static void start_parameters(struct layer_norm *layer_norm) {
+  for (int i = 0; i < layer_norm->features; i++) {
+    layer_norm->gain[i] = 1.0;
+    layer_norm->shift[i] = 0.0;
+  }
+}
+
+/** {@inheritdoc} */
+struct layer_norm *layer_norm_create(int features) {
+  if (features <= 0) {
+    return NULL;
+  }
+  struct layer_norm *layer_norm = allocator_allocate(1, sizeof(*layer_norm));
+  if (layer_norm == NULL) {
+    return NULL;
+  }
+  layer_norm->features = features;
+  // The allocator refuses a size that no size_t can hold.
+  layer_norm->gain = allocator_allocate((size_t)features, sizeof(double));
+  layer_norm->shift = allocator_allocate((size_t)features, sizeof(double));
+  if (layer_norm->gain == NULL || layer_norm->shift == NULL) {
+    layer_norm_destroy(layer_norm);
+    return NULL;
+  }
+  start_parameters(layer_norm);
+  return layer_norm;
+}
+
+/** {@inheritdoc} */
+void layer_norm_destroy(struct layer_norm *layer_norm) {
+  if (layer_norm == NULL) {
+    return;
+  }
+  allocator_free(layer_norm->gain);
+  allocator_free(layer_norm->shift);
+  allocator_free(layer_norm);
+}
+
+/** {@inheritdoc} */
+double *layer_norm_gain(struct layer_norm *layer_norm) {
+  return (layer_norm == NULL) ? NULL : layer_norm->gain;
+}
+
+/** {@inheritdoc} */
+double *layer_norm_shift(struct layer_norm *layer_norm) {
+  return (layer_norm == NULL) ? NULL : layer_norm->shift;
+}
