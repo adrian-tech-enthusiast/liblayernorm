@@ -8,7 +8,9 @@
 #include <allocator_counter.h>
 #include <test.h>
 #include "allocation_unit_tests.h"
-#include "layernorm_unit_tests.h"
+#include "creation_unit_tests.h"
+#include "difference_unit_tests.h"
+#include "known_answer_unit_tests.h"
 #include "number_unit_tests.h"
 #include "refusal_unit_tests.h"
 #include "shared_memory_unit_tests.h"
@@ -27,7 +29,9 @@ int main(void) {
     return EXIT_FAILURE;
   }
   static const struct unit_test_group groups[] = {
-    {"both passes", run_layer_norm_unit_tests},
+    {"a new LayerNorm", run_creation_unit_tests},
+    {"results that were calculated by hand", run_known_answer_unit_tests},
+    {"gradients and finite differences", run_difference_unit_tests},
     {"far rows, equal values, NaN and infinities", run_number_unit_tests},
     {"what the functions refuse", run_refusal_unit_tests},
     {"arrays that share memory", run_shared_memory_unit_tests},

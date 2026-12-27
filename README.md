@@ -74,8 +74,15 @@ install version 2.0.1:
    ```
 
 To put the library into your program instead, link `liblayernorm.a` from the same release, and
-`liballocator.a` after it. To build both yourself, clone the repository and run
-`.github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
+`liballocator.a` after it:
+
+```bash
+gcc -o my_program my_program.c liblayernorm.a liballocator.a -lm
+```
+
+To build both yourself, clone the repository and run `.github/build.sh install`, which writes to
+`/usr/local`, or to the folder in `PREFIX`. It compiles with `-ffp-contract=off`, so a row gives the
+same bits on every machine. Without this option, the last digits can differ.
 
 ## Usage
 
@@ -118,6 +125,89 @@ It prints:
 normalized: -1.341635 -0.447212 0.447212 1.341635
 ```
 
+### Training
+
+A LayerNorm learns its gain and its shift from the gradients of the backward pass. This one learns
+them from the output of another one:
+
+```c
+#include <layernorm.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+/**
+ * Do one round with four rows.
+ *
+ * @return int
+ *   0 on success; 1 when the LayerNorm refuses a pass.
+ */
+static int train_once(struct layer_norm *layer_norm, const double *input, const double *target) {
+  double output[12];
+  double d_output[12];
+  double d_gain[3];
+  double d_shift[3];
+  if (layer_norm_forward_rows(layer_norm, input, output, 4) != 0) {
+    return 1;
+  }
+  for (int i = 0; i < 12; i++) {
+    d_output[i] = output[i] - target[i];
+  }
+  const struct layer_norm_backward_pass pass = {
+    .input = input,
+    .d_output = d_output,
+    .d_gain = d_gain,
+    .d_shift = d_shift,
+  };
+  if (layer_norm_backward_rows(layer_norm, &pass, 4) != 0) {
+    return 1;
+  }
+  double *gain = layer_norm_gain(layer_norm);
+  double *shift = layer_norm_shift(layer_norm);
+  for (int i = 0; i < 3; i++) {
+    gain[i] -= 0.1 * d_gain[i];
+    shift[i] -= 0.1 * d_shift[i];
+  }
+  return 0;
+}
+
+int main(void) {
+  const double input[] = {1.0, 2.0, 4.0, 3.0, 0.0, 1.0, -1.0, 5.0, 2.0, 0.0, 1.0, -2.0};
+  double target[12];
+  struct layer_norm *teacher = layer_norm_create(3);
+  struct layer_norm *student = layer_norm_create(3);
+  if (teacher == NULL || student == NULL) {
+    fprintf(stderr, "Error: there is no memory for the two.\n");
+    layer_norm_destroy(teacher);
+    layer_norm_destroy(student);
+    return EXIT_FAILURE;
+  }
+  double *gain = layer_norm_gain(teacher);
+  double *shift = layer_norm_shift(teacher);
+  for (int i = 0; i < 3; i++) {
+    gain[i] = 2.0 + i;
+    shift[i] = 0.5 - i;
+  }
+  int status = layer_norm_forward_rows(teacher, input, target, 4);
+  for (int round = 0; round < 500; round++) {
+    status += train_once(student, input, target);
+  }
+  gain = layer_norm_gain(student);
+  shift = layer_norm_shift(student);
+  printf("the gain: %.4f %.4f %.4f\n", gain[0], gain[1], gain[2]);
+  printf("the shift: %.4f %.4f %.4f\n", shift[0], shift[1], shift[2]);
+  layer_norm_destroy(teacher);
+  layer_norm_destroy(student);
+  return (status == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+```
+
+It prints:
+
+```text
+the gain: 2.0000 3.0000 4.0000
+the shift: 0.5000 -0.5000 -1.5000
+```
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with both libraries:
@@ -139,14 +229,17 @@ Each function is described in [`include/layernorm.h`](include/layernorm.h).
 | `int layer_norm_backward(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass)` | The gradients of the input, the gain and the shift for one row. |
 | `int layer_norm_backward_rows(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, int rows)` | The same for `rows` rows: the gradients of the gain and the shift are the sums over the rows. |
 | `int layer_norm_features(const struct layer_norm *layer_norm)` | The number of features; 0 for a NULL LayerNorm. |
-| `double *layer_norm_gain(struct layer_norm *layer_norm)` | The gain, one value per feature; NULL for a NULL LayerNorm. |
-| `double *layer_norm_shift(struct layer_norm *layer_norm)` | The shift, one value per feature; NULL for a NULL LayerNorm. |
+| `double *layer_norm_gain(const struct layer_norm *layer_norm)` | The gain, one value per feature, to read and to write; NULL for a NULL LayerNorm. |
+| `double *layer_norm_shift(const struct layer_norm *layer_norm)` | The shift, one value per feature, to read and to write; NULL for a NULL LayerNorm. |
 
 A function that returns an `int` status gives 0 when it did its work. It gives 1 and writes
 nothing when a pointer is NULL where one is needed, when the number of rows is below 1 or so large
 that a `size_t` can't hold the size of an array, or when an array that it writes shares memory
 with another array of the call or with the LayerNorm. One case is allowed: the output of the
 forward pass can be the array of the input itself.
+
+Several threads can use one LayerNorm at the same time, each with its own arrays, as long as nobody
+writes a gain or a shift.
 
 `struct layer_norm_backward_pass` names the arrays of a backward pass:
 

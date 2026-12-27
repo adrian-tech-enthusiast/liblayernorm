@@ -38,6 +38,10 @@ static enum allocator_job_result create_layer_norm(void *context) {
   }
   const double *gain = layer_norm_gain(layer_norm);
   const double *shift = layer_norm_shift(layer_norm);
+  if (gain == NULL || shift == NULL) {
+    layer_norm_destroy(layer_norm);
+    return ALLOCATOR_JOB_WRONG;
+  }
   int is_gain_right = gain[0] == 1.0 && gain[1] == 1.0;
   int is_shift_right = shift[0] == 0.0 && shift[1] == 0.0;
   layer_norm_destroy(layer_norm);

@@ -15,6 +15,9 @@
  * another array of the call or with the LayerNorm. It writes nothing then. One case is allowed:
  * the output of the forward pass can be the array of the input itself.
  *
+ * Several threads can use one LayerNorm at the same time, each with its own arrays, as long as
+ * nobody writes a gain or a shift: the passes only read the LayerNorm.
+ *
  * A row whose variance is no finite number gives NaN: for each value of its output, and for the
  * gradients of its input and of the gain. The status is 0. It happens when a value of the row is
  * NaN or infinite, or so large that a sum on the way is above DBL_MAX. That never happens to
@@ -106,24 +109,24 @@ int layer_norm_features(const struct layer_norm *layer_norm);
 /**
  * Give the way to the gain, to read it and to change it.
  *
- * @param struct layer_norm *layer_norm
- *   The LayerNorm.
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm. It may be const: the values belong to it, and can be changed all the same.
  *
  * @return double*
  *   The gain, one value per feature. It belongs to the LayerNorm. NULL without a LayerNorm.
  */
-double *layer_norm_gain(struct layer_norm *layer_norm);
+double *layer_norm_gain(const struct layer_norm *layer_norm);
 
 /**
  * Give the way to the shift, to read it and to change it.
  *
- * @param struct layer_norm *layer_norm
- *   The LayerNorm.
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm. It may be const, as for layer_norm_gain().
  *
  * @return double*
  *   The shift, one value per feature. It belongs to the LayerNorm. NULL without a LayerNorm.
  */
-double *layer_norm_shift(struct layer_norm *layer_norm);
+double *layer_norm_shift(const struct layer_norm *layer_norm);
 
 /**
  * Do the forward pass for one row: normalize it, scale it by the gain and add the shift.

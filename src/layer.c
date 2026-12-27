@@ -74,11 +74,11 @@ int layer_norm_features(const struct layer_norm *layer_norm) {
 }
 
 /** {@inheritdoc} */
-double *layer_norm_gain(struct layer_norm *layer_norm) {
+double *layer_norm_gain(const struct layer_norm *layer_norm) {
   return (layer_norm == NULL) ? NULL : layer_norm->gain;
 }
 
 /** {@inheritdoc} */
-double *layer_norm_shift(struct layer_norm *layer_norm) {
+double *layer_norm_shift(const struct layer_norm *layer_norm) {
   return (layer_norm == NULL) ? NULL : layer_norm->shift;
 }

@@ -30,18 +30,20 @@ static double find_mean(const double *values, int count) {
  * Give the reciprocal of the standard deviation.
  *
  * @param double variance
- *   The variance.
+ *   The variance, as it was calculated.
  *
  * @return double
- *   The reciprocal; NaN when the variance is no finite number. The reciprocal of an infinite one
- *   would be 0, and the whole row would look like one of equal values.
+ *   The reciprocal; NaN when the variance is no finite number.
  */
 static double find_reciprocal_deviation(double variance) {
+  // The reciprocal of an infinite deviation is 0, and the row would look like one of equal values.
   if (!isfinite(variance)) {
     return NAN;
   }
+  // For a very long row of equal values, the rounding can bring the variance below 0.
+  double real_variance = (variance > 0.0) ? variance : 0.0;
   // The paper adds nothing to the variance. Without it, a row of equal values divides by 0.
-  double deviation = sqrt(variance + LAYER_NORM_EPSILON);
+  double deviation = sqrt(real_variance + LAYER_NORM_EPSILON);
   return 1.0 / deviation;
 }
 
@@ -57,10 +59,6 @@ struct row_statistics layer_norm_find_statistics(const double *values, int count
   }
   double correction = sum / (double)count;
   double variance = (squared_sum / (double)count) - (correction * correction);
-  // For a very long row of equal values, the rounding can bring it below 0.
-  if (variance < 0.0) {
-    variance = 0.0;
-  }
   double reciprocal_deviation = find_reciprocal_deviation(variance);
   return (struct row_statistics){.mean = mean, .correction = correction, .reciprocal_deviation = reciprocal_deviation};
 }
