@@ -145,10 +145,29 @@ static void write_input_gradient(const struct backward_row *row, double *d_input
   for (int i = 0; i < row->layer_norm->features; i++) {
     double x_hat = layer_norm_normalize(statistics, row->input[i]);
     double dx_hat = row->d_output[i] * row->layer_norm->gain[i];
-    double centered = dx_hat - means.dx_hat;
-    double correction = x_hat * means.dx_hat_x_hat;
-    double remainder = centered - correction;
-    d_input[i] = statistics.reciprocal_deviation * remainder;
+    double mean_part = dx_hat - means.dx_hat;
+    double variance_part = x_hat * means.dx_hat_x_hat;
+    d_input[i] = statistics.reciprocal_deviation * (mean_part - variance_part);
+  }
+}
+
+/**
+ * Do the backward pass for one row: add the gradients of the gain and the shift to the sums, and
+ * write that of the input.
+ *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
+ * @param const struct layer_norm_backward_pass *pass
+ *   The arrays of the pass.
+ * @param size_t start
+ *   The place of the row's first value in the arrays that have one value per row and feature.
+ */
+static void add_row(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, size_t start) {
+  const struct backward_row row = start_row(layer_norm, &pass->input[start], &pass->d_output[start]);
+  add_parameter_gradients(&row, pass->d_gain, pass->d_shift);
+  // The normalization couples the features of a row, never two rows: nothing is added up here.
+  if (pass->d_input != NULL) {
+    write_input_gradient(&row, &pass->d_input[start]);
   }
 }
 
@@ -230,12 +249,7 @@ int layer_norm_backward_rows(const struct layer_norm *layer_norm, const struct l
   set_to_zero(pass->d_gain, features);
   set_to_zero(pass->d_shift, features);
   for (size_t t = 0; t < (size_t)rows; t++) {
-    const struct backward_row row = start_row(layer_norm, &pass->input[t * features], &pass->d_output[t * features]);
-    add_parameter_gradients(&row, pass->d_gain, pass->d_shift);
-    // The normalization couples the features of a row, never two rows: nothing is added up here.
-    if (pass->d_input != NULL) {
-      write_input_gradient(&row, &pass->d_input[t * features]);
-    }
+    add_row(layer_norm, pass, t * features);
   }
   return 0;
 }
