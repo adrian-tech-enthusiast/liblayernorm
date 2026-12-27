@@ -1,6 +1,8 @@
 /**
  * @file forward.c
  * @brief The forward pass, for one row and for many.
+ *
+ * Each row is normalized for itself: with its own mean and its own deviation.
  */
 
 #include <stddef.h>

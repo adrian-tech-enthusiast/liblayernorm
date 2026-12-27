@@ -1,6 +1,18 @@
 /**
  * @file statistics.c
  * @brief The mean and the standard deviation of a row, which both passes need.
+ *
+ * It is the corrected two-pass algorithm of Chan, Golub and LeVeque. The first pass over the values
+ * finds their mean. The second one adds up their deviations from it, and the squares of those.
+ *
+ * Without rounding, the deviations would add up to 0. But the mean is rounded, so each deviation is
+ * off by the same small part of the mean. For a row far from 0, that can be as large as the
+ * differences between its values. The mean of the deviations says how large it is: this is the
+ * correction. Its square is taken away from the mean of the squares, and the correction itself from
+ * each value that is normalized.
+ *
+ * @see https://doi.org/10.1080/00031305.1983.10483115
+ *   Chan, Golub and LeVeque, 1983.
  */
 
 #include <math.h>

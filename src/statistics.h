@@ -43,8 +43,8 @@ struct row_statistics {
  * Formula: correction = (1/N) * sum_i (x_i - mean)
  * Formula: variance = (1/N) * sum_i (x_i - mean)^2 - correction^2
  *
- * The correction would be 0 without rounding. With it, a row far from 0 keeps its digits. It is
- * the corrected two-pass algorithm of Chan, Golub and LeVeque.
+ * The correction would be 0 without rounding. With it, a row far from 0 keeps its digits:
+ * statistics.c says at its top why.
  *
  * @param const double *values
  *   The values of the row.
@@ -56,8 +56,6 @@ struct row_statistics {
  *
  * @see https://arxiv.org/abs/1607.06450
  *   Ba, Kiros and Hinton, 2016, formula 16.
- * @see https://doi.org/10.1080/00031305.1983.10483115
- *   Chan, Golub and LeVeque, 1983.
  */
 struct row_statistics layer_norm_internal_find_statistics(const double *values, int count);
 

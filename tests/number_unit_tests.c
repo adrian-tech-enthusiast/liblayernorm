@@ -124,7 +124,8 @@ static int check_far_row(double distance) {
   failure_count += unit_test_array(name, actual.d_input, near_results.d_input, FEATURES, TOLERANCE);
   (void)snprintf(name, sizeof(name), "the gradient of the gain of a row at a distance of %g", distance);  // The room is enough for each number.
   failure_count += unit_test_array(name, actual.d_gain, near_results.d_gain, FEATURES, TOLERANCE);
-  return failure_count + unit_test_identical("the gradient of the shift", actual.d_shift, near_results.d_shift, FEATURES);
+  (void)snprintf(name, sizeof(name), "the gradient of the shift of a row at a distance of %g", distance);  // The room is enough for each number.
+  return failure_count + unit_test_identical(name, actual.d_shift, near_results.d_shift, FEATURES);
 }
 
 /**
@@ -300,22 +301,47 @@ static int run_block(const double *special_values, struct block_results *results
 }
 
 /**
+ * Check what one of the rows beside a special row gives: the same as alone.
+ *
+ * @param const char *special_name
+ *   What is special in the row beside it.
+ * @param const char *what
+ *   Which results they are.
+ * @param const double *actual
+ *   The results.
+ * @param const double *expected
+ *   Those of the row alone.
+ *
+ * @return int
+ *   0 when they agree; otherwise 1.
+ */
+static int check_row_beside(const char *special_name, const char *what, const double *actual, const double *expected) {
+  char name[NAME_SIZE];
+  (void)snprintf(name, sizeof(name), "%s: %s", special_name, what);  // The room is enough for each name.
+  return unit_test_array(name, actual, expected, FEATURES, TOLERANCE);
+}
+
+/**
  * Check that the rows beside a special row give the same as alone, and that the gradient of the
  * shift, which needs no input, is the sum over the three rows.
  *
+ * @param const char *special_name
+ *   What is special in the row between them.
  * @param const struct block_results *results
  *   The results of the block.
  *
  * @return int
  *   How many checks failed.
  */
-static int check_rows_beside(const struct block_results *results) {
+static int check_rows_beside(const char *special_name, const struct block_results *results) {
   static const double expected_d_shift[FEATURES] = {1.5, -3.0, 0.75, 6.0, -2.25, 3.0, 0.375};
-  int failure_count = unit_test_identical("the gradient of the shift beside it", results->d_shift, expected_d_shift, FEATURES);
-  failure_count += unit_test_array("the output of the row before it", results->output, near_results.output, FEATURES, TOLERANCE);
-  failure_count += unit_test_array("the output of the row behind it", &results->output[2 * FEATURES], near_results.output, FEATURES, TOLERANCE);
-  failure_count += unit_test_array("the gradient of the input before it", results->d_input, near_results.d_input, FEATURES, TOLERANCE);
-  return failure_count + unit_test_array("the gradient of the input behind it", &results->d_input[2 * FEATURES], near_results.d_input, FEATURES, TOLERANCE);
+  char name[NAME_SIZE];
+  (void)snprintf(name, sizeof(name), "%s: the gradient of the shift", special_name);  // The room is enough for each name.
+  int failure_count = unit_test_identical(name, results->d_shift, expected_d_shift, FEATURES);
+  failure_count += check_row_beside(special_name, "the output of the row before it", results->output, near_results.output);
+  failure_count += check_row_beside(special_name, "the output of the row behind it", &results->output[2 * FEATURES], near_results.output);
+  failure_count += check_row_beside(special_name, "the gradient of the input before it", results->d_input, near_results.d_input);
+  return failure_count + check_row_beside(special_name, "the gradient of the input behind it", &results->d_input[2 * FEATURES], near_results.d_input);
 }
 
 /**
@@ -332,12 +358,12 @@ static int check_special_row(const struct special_row *test) {
   int status = run_block(test->values, &results);
   int failure_count = unit_test_report(test->name, status == 0, "is taken by both passes");
   int is_output_nan = is_all_nan(&results.output[MIDDLE_START], FEATURES);
-  failure_count += unit_test_report(test->name, is_output_nan == 1, "gives NaN for the output of its row");
+  failure_count += unit_test_report(test->name, is_output_nan != 0, "gives NaN for the output of its row");
   int is_d_input_nan = is_all_nan(&results.d_input[MIDDLE_START], FEATURES);
-  failure_count += unit_test_report(test->name, is_d_input_nan == 1, "gives NaN for the gradient of its row's input");
+  failure_count += unit_test_report(test->name, is_d_input_nan != 0, "gives NaN for the gradient of its row's input");
   int is_d_gain_nan = is_all_nan(results.d_gain, FEATURES);
-  failure_count += unit_test_report(test->name, is_d_gain_nan == 1, "gives NaN for the gradient of the gain");
-  return failure_count + check_rows_beside(&results);
+  failure_count += unit_test_report(test->name, is_d_gain_nan != 0, "gives NaN for the gradient of the gain");
+  return failure_count + check_rows_beside(test->name, &results);
 }
 
 /**

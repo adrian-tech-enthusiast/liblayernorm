@@ -45,7 +45,7 @@ static enum allocator_job_result create_layer_norm(void *context) {
   int is_gain_right = gain[0] == 1.0 && gain[1] == 1.0;
   int is_shift_right = shift[0] == 0.0 && shift[1] == 0.0;
   layer_norm_destroy(layer_norm);
-  return (is_gain_right == 1 && is_shift_right == 1) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
+  return (is_gain_right != 0 && is_shift_right != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**
@@ -77,7 +77,7 @@ static enum allocator_job_result run_passes(void *context) {
   status += layer_norm_backward_rows(layer_norm, &pass, 1);
   layer_norm_destroy(layer_norm);
   int is_output_right = output[0] == -output[1] && output[1] > 0.9999 && output[1] < 1.0;
-  return (status == 0 && is_output_right == 1) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
+  return (status == 0 && is_output_right != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**

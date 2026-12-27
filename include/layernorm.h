@@ -3,6 +3,9 @@
  * @brief Layer normalization of neural networks: the forward and the backward
  * pass, over one row of values or over many.
  *
+ * A program creates a LayerNorm, and lets rows of values go through it: forward for the output, and
+ * backward for the gradients. It changes the gain and the shift by them itself.
+ *
  * The forward pass is formulas 15 and 16 of Ba, Kiros and Hinton, with a small
  * number added under the square root. A transformer uses it as section 3.1 of
  * Vaswani et al. says. The mean and the variance are calculated with the

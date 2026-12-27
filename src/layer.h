@@ -1,6 +1,8 @@
 /**
  * @file layer.h
- * @brief What a LayerNorm holds. Only the library itself sees it.
+ * @brief What a LayerNorm holds, and what the passes ask about its size.
+ *
+ * Only the library itself sees it.
  */
 #ifndef LAYER_H
 #define LAYER_H
