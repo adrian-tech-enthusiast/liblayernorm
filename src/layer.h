@@ -1,0 +1,58 @@
+/**
+ * @file layer.h
+ * @brief What a LayerNorm holds. Only the library itself sees it.
+ */
+#ifndef LAYER_H
+#define LAYER_H
+
+#include <stddef.h>
+#include "../include/layernorm.h"
+
+/**
+ * A LayerNorm.
+ */
+struct layer_norm {
+
+  /**
+   * The number of features in a row.
+   *
+   * @var int features.
+   */
+  int features;
+
+  /**
+   * The largest number of rows for one pass: a size_t can hold the size of their values.
+   *
+   * @var size_t most_rows.
+   */
+  size_t most_rows;
+
+  /**
+   * The gain, one value per feature.
+   *
+   * @var double *gain.
+   */
+  double *gain;
+
+  /**
+   * The shift, one value per feature.
+   *
+   * @var double *shift.
+   */
+  double *shift;
+};
+
+/**
+ * Tell whether a pass can have this number of rows.
+ *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
+ * @param int rows
+ *   The number of rows.
+ *
+ * @return int
+ *   1 from one row on, as long as a size_t can hold the size of the rows; otherwise 0.
+ */
+int layer_norm_takes_rows(const struct layer_norm *layer_norm, int rows);
+
+#endif // LAYER_H

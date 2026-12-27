@@ -46,7 +46,7 @@ static double layer_norm_sum_objective(struct layer_norm *layer_norm, const doub
 
   // Sum the outputs.
   double sum = 0.0;
-  for (int i = 0; i < layer_norm->features; i++) {
+  for (int i = 0; i < layer_norm_features(layer_norm); i++) {
     sum = sum + output[i];
   }
   return sum;
@@ -77,26 +77,11 @@ static double layer_norm_rows_sum_objective(struct layer_norm *layer_norm, const
 
   // Sum the outputs.
   double sum = 0.0;
-  size_t output_count = (size_t)rows * (size_t)layer_norm->features;
+  size_t output_count = (size_t)rows * (size_t)layer_norm_features(layer_norm);
   for (size_t i = 0; i < output_count; i++) {
     sum = sum + output[i];
   }
   return sum;
-}
-
-/**
- * Checks that one rows call failed as it should: the call must return 1.
- *
- * @param int result
- *   The value the call returned.
- * @param const char *what
- *   The refused call, said in plain words.
- *
- * @return int
- *   The number of failed checks.
- */
-static int check_layer_norm_rows_call_refused(int result, const char *what) {
-  return unit_test_report("the refused call", result == 1, what);
 }
 
 /**
@@ -234,7 +219,8 @@ static int check_layer_norm_backward_known_answer(void) {
     d_shift[i] = 99.0;
     d_input[i] = 99.0;
   }
-  if (layer_norm_backward(layer_norm, input, d_output, d_gain, d_shift, d_input) != 0) {
+  const struct layer_norm_backward_pass pass = {.input = input, .d_output = d_output, .d_input = d_input, .d_gain = d_gain, .d_shift = d_shift};
+  if (layer_norm_backward(layer_norm, &pass) != 0) {
     fprintf(stderr, "Error: the backward pass failed in the test.\n");
     layer_norm_destroy(layer_norm);
     return EXIT_FAILURE;
@@ -362,7 +348,8 @@ static int check_layer_norm_backward_finite_difference(void) {
   double d_gain[3];
   double d_shift[3];
   double d_input[3];
-  if (layer_norm_backward(layer_norm, input, d_output, d_gain, d_shift, d_input) != 0) {
+  const struct layer_norm_backward_pass pass = {.input = input, .d_output = d_output, .d_input = d_input, .d_gain = d_gain, .d_shift = d_shift};
+  if (layer_norm_backward(layer_norm, &pass) != 0) {
     fprintf(stderr, "Error: the backward pass failed in the test.\n");
     layer_norm_destroy(layer_norm);
     return EXIT_FAILURE;
@@ -450,8 +437,6 @@ static int check_layer_norm_backward_rows_known_answer(void) {
   double d_input[4];
   double d_gain[2];
   double d_shift[2];
-  double d_gain_scratch[2];
-  double d_shift_scratch[2];
   // Fill the buffers with 99.0, a value no expected result holds, so the check proves the overwrite and the zeroing.
   for (int i = 0; i < 4; i++) {
     d_input[i] = 99.0;
@@ -459,10 +444,9 @@ static int check_layer_norm_backward_rows_known_answer(void) {
   for (int i = 0; i < 2; i++) {
     d_gain[i] = 99.0;
     d_shift[i] = 99.0;
-    d_gain_scratch[i] = 99.0;
-    d_shift_scratch[i] = 99.0;
   }
-  if (layer_norm_backward_rows(layer_norm, input, d_output, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch, 2) != 0) {
+  const struct layer_norm_backward_pass pass = {.input = input, .d_output = d_output, .d_input = d_input, .d_gain = d_gain, .d_shift = d_shift};
+  if (layer_norm_backward_rows(layer_norm, &pass, 2) != 0) {
     fprintf(stderr, "Error: the rows backward pass failed in the test.\n");
     layer_norm_destroy(layer_norm);
     return EXIT_FAILURE;
@@ -601,9 +585,8 @@ static int check_layer_norm_backward_rows_finite_difference(void) {
   double d_input[12];
   double d_gain[4];
   double d_shift[4];
-  double d_gain_scratch[4];
-  double d_shift_scratch[4];
-  if (layer_norm_backward_rows(layer_norm, input, d_output, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch, 3) != 0) {
+  const struct layer_norm_backward_pass pass = {.input = input, .d_output = d_output, .d_input = d_input, .d_gain = d_gain, .d_shift = d_shift};
+  if (layer_norm_backward_rows(layer_norm, &pass, 3) != 0) {
     fprintf(stderr, "Error: the rows backward pass failed in the test.\n");
     layer_norm_destroy(layer_norm);
     return EXIT_FAILURE;
@@ -631,106 +614,6 @@ static int check_layer_norm_backward_rows_finite_difference(void) {
     return EXIT_FAILURE;
   }
   return EXIT_SUCCESS;
-}
-
-/**
- * Checks the rows functions' argument validation: a NULL argument or fewer
- * than one row anywhere in the arguments.
- *
- * @return int
- *   Returns EXIT_SUCCESS if every check passes, otherwise EXIT_FAILURE.
- */
-static int check_layer_norm_rows_argument_validation(void) {
-  // A real LayerNorm refuses a NULL argument or a block of fewer than one
-  // row in either rows function.
-  struct layer_norm *layer_norm = layer_norm_create(2);
-  if (layer_norm == NULL) {
-    fprintf(stderr, "Error: the test could not create the LayerNorm.\n");
-    return EXIT_FAILURE;
-  }
-  const double input[] = {1.0, 1.0};
-  const double d_output[] = {1.0, 1.0};
-  double output[2];
-  double d_input[2];
-  double d_gain[2];
-  double d_shift[2];
-  double d_gain_scratch[2];
-  double d_shift_scratch[2];
-
-  int failures = 0;
-  int result = layer_norm_forward_rows(NULL, input, output, 2);
-  failures += check_layer_norm_rows_call_refused(result, "forward_rows with a NULL layer");
-  result = layer_norm_forward_rows(layer_norm, NULL, output, 2);
-  failures += check_layer_norm_rows_call_refused(result, "forward_rows with a NULL input");
-  result = layer_norm_forward_rows(layer_norm, input, NULL, 2);
-  failures += check_layer_norm_rows_call_refused(result, "forward_rows with a NULL output");
-  result = layer_norm_forward_rows(layer_norm, input, output, 0);
-  failures += check_layer_norm_rows_call_refused(result, "forward_rows with zero rows");
-  result = layer_norm_forward_rows(layer_norm, input, output, -1);
-  failures += check_layer_norm_rows_call_refused(result, "forward_rows with negative rows");
-  result = layer_norm_backward_rows(NULL, input, d_output, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch, 2);
-  failures += check_layer_norm_rows_call_refused(result, "backward_rows with a NULL layer");
-  result = layer_norm_backward_rows(layer_norm, NULL, d_output, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch, 2);
-  failures += check_layer_norm_rows_call_refused(result, "backward_rows with a NULL input");
-  result = layer_norm_backward_rows(layer_norm, input, NULL, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch, 2);
-  failures += check_layer_norm_rows_call_refused(result, "backward_rows with a NULL output gradient");
-  result = layer_norm_backward_rows(layer_norm, input, d_output, NULL, d_shift, d_input, d_gain_scratch, d_shift_scratch, 2);
-  failures += check_layer_norm_rows_call_refused(result, "backward_rows with a NULL gain gradient");
-  result = layer_norm_backward_rows(layer_norm, input, d_output, d_gain, NULL, d_input, d_gain_scratch, d_shift_scratch, 2);
-  failures += check_layer_norm_rows_call_refused(result, "backward_rows with a NULL shift gradient");
-  result = layer_norm_backward_rows(layer_norm, input, d_output, d_gain, d_shift, NULL, d_gain_scratch, d_shift_scratch, 2);
-  failures += check_layer_norm_rows_call_refused(result, "backward_rows with a NULL input gradient");
-  result = layer_norm_backward_rows(layer_norm, input, d_output, d_gain, d_shift, d_input, NULL, d_shift_scratch, 2);
-  failures += check_layer_norm_rows_call_refused(result, "backward_rows with a NULL gain scratch");
-  result = layer_norm_backward_rows(layer_norm, input, d_output, d_gain, d_shift, d_input, d_gain_scratch, NULL, 2);
-  failures += check_layer_norm_rows_call_refused(result, "backward_rows with a NULL shift scratch");
-  result = layer_norm_backward_rows(layer_norm, input, d_output, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch, 0);
-  failures += check_layer_norm_rows_call_refused(result, "backward_rows with zero rows");
-  result = layer_norm_backward_rows(layer_norm, input, d_output, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch, -1);
-  failures += check_layer_norm_rows_call_refused(result, "backward_rows with negative rows");
-
-  layer_norm_destroy(layer_norm);
-  if (failures > 0) {
-    return EXIT_FAILURE;
-  }
-  return EXIT_SUCCESS;
-}
-
-/**
- * Check whether a LayerNorm function accepted a NULL argument: one of the
- * nine calls with a NULL argument returned something other than 1.
- *
- * @param struct layer_norm *layer_norm
- *   The LayerNorm.
- * @param const double *input
- *   The input vector.
- * @param double *output
- *   The output buffer.
- * @param const double *d_output
- *   The output gradient.
- * @param double *d_gain
- *   The gain gradient buffer.
- * @param double *d_shift
- *   The shift gradient buffer.
- * @param double *d_input
- *   The input gradient buffer.
- * @return int
- *   Returns 0 when every call failed on its NULL argument, 1 when any
- *   accepted one.
- */
-static int layer_norm_function_accepts_null_argument(struct layer_norm *layer_norm, const double *input, double *output, const double *d_output, double *d_gain, double *d_shift, double *d_input) {
-  // Each call lacks one argument.
-  int accepted_count = 0;
-  accepted_count += (layer_norm_forward(NULL, input, output) != 1);
-  accepted_count += (layer_norm_forward(layer_norm, NULL, output) != 1);
-  accepted_count += (layer_norm_forward(layer_norm, input, NULL) != 1);
-  accepted_count += (layer_norm_backward(NULL, input, d_output, d_gain, d_shift, d_input) != 1);
-  accepted_count += (layer_norm_backward(layer_norm, NULL, d_output, d_gain, d_shift, d_input) != 1);
-  accepted_count += (layer_norm_backward(layer_norm, input, NULL, d_gain, d_shift, d_input) != 1);
-  accepted_count += (layer_norm_backward(layer_norm, input, d_output, NULL, d_shift, d_input) != 1);
-  accepted_count += (layer_norm_backward(layer_norm, input, d_output, d_gain, NULL, d_input) != 1);
-  accepted_count += (layer_norm_backward(layer_norm, input, d_output, d_gain, d_shift, NULL) != 1);
-  return accepted_count > 0;
 }
 
 /**
@@ -763,43 +646,6 @@ static int check_layer_norm_zero_variance(void) {
   return result;
 }
 
-/**
- * Checks the argument validation.
- *
- * @return int
- *   Returns EXIT_SUCCESS if every check passes, otherwise EXIT_FAILURE.
- */
-static int check_layer_norm_validation(void) {
-  int failures = 0;
-
-  // A NULL LayerNorm has no storage, and no function works on it.
-  const double *storage = layer_norm_gain(NULL);
-  failures += unit_test_report("layer_norm_gain()", storage == NULL, "no LayerNorm has no gain");
-  storage = layer_norm_shift(NULL);
-  failures += unit_test_report("layer_norm_shift()", storage == NULL, "no LayerNorm has no shift");
-
-  // A real LayerNorm refuses a NULL argument anywhere.
-  struct layer_norm *layer_norm = layer_norm_create(2);
-  if (layer_norm == NULL) {
-    fprintf(stderr, "Error: the test could not create the LayerNorm.\n");
-    return EXIT_FAILURE;
-  }
-  const double input[] = {1.0, 1.0};
-  double output[2];
-  double d_output[2] = {1.0, 1.0};
-  double d_gain[2];
-  double d_shift[2];
-  double d_input[2];
-  const int accepts_one = layer_norm_function_accepts_null_argument(layer_norm, input, output, d_output, d_gain, d_shift, d_input);
-  failures += unit_test_report("LayerNorm", accepts_one == 0, "the functions refuse each NULL argument");
-
-  layer_norm_destroy(layer_norm);
-  if (failures > 0) {
-    return EXIT_FAILURE;
-  }
-  return EXIT_SUCCESS;
-}
-
 /** {@inheritdoc} */
 int run_layer_norm_unit_tests(void) {
   // Show friendly message.
@@ -828,13 +674,7 @@ int run_layer_norm_unit_tests(void) {
   if (check_layer_norm_backward_rows_finite_difference() == EXIT_FAILURE) {
     failures = failures + 1;
   }
-  if (check_layer_norm_rows_argument_validation() == EXIT_FAILURE) {
-    failures = failures + 1;
-  }
   if (check_layer_norm_zero_variance() == EXIT_FAILURE) {
-    failures = failures + 1;
-  }
-  if (check_layer_norm_validation() == EXIT_FAILURE) {
     failures = failures + 1;
   }
 

@@ -15,10 +15,14 @@ are learned.
   and with finite differences.
 - **The usual start and divisor:** the gain starts at 1 and the shift at 0, and
   `LAYER_NORM_EPSILON` (1e-5) is added to the population variance.
+- **Rows far from 0 keep their digits:** the mean and the variance come from a corrected algorithm,
+  so a row of values around 1e12 is as exact as one around 0.
 - **A backward pass without state:** it computes the mean and the standard deviation again from the
   input it is given, so it works after any forward pass.
 - **Many rows at once:** `layer_norm_forward_rows()` and `layer_norm_backward_rows()` run over each
   row of a block. The gradients of the gain and the shift are summed over the rows.
+- **Shared memory is refused:** a call whose result would be written over a value that is still
+  needed returns 1 and writes nothing.
 
 ## Standards and papers
 
@@ -26,6 +30,7 @@ are learned.
 |---|---|---|
 | Jimmy Lei Ba, Jamie Ryan Kiros and Geoffrey E. Hinton, [Layer Normalization](https://arxiv.org/abs/1607.06450) (2016), formulas 15 and 16 | the forward pass | `layer_norm_forward()` |
 | the same paper, section 6 | the gain starts at 1, and the shift at 0 | `layer_norm_create()` |
+| Tony F. Chan, Gene H. Golub and Randall J. LeVeque, [Algorithms for Computing the Sample Variance: Analysis and Recommendations](https://doi.org/10.1080/00031305.1983.10483115) (The American Statistician 37(3), 1983), the corrected two-pass algorithm | the mean and the variance of a row, without the error that the rounding of the mean leaves | both passes |
 
 What is different:
 
@@ -33,8 +38,8 @@ What is different:
   `LAYER_NORM_EPSILON` (1e-5) to the variance before it takes the square root, so a row of equal
   values doesn't divide by 0.
 - **The name of the shift:** the paper calls it the bias.
-- **The backward pass:** the paper doesn't write the gradients down. They follow from the two formulas
-  by the chain rule, and the tests compare them with finite differences.
+- **The backward pass:** the paper doesn't write the gradients down. They follow from the two
+  formulas by the chain rule, and the tests compare them with finite differences.
 
 A transformer has this layer after each of its sub-layers:
 [Attention Is All You Need](https://arxiv.org/abs/1706.03762) (Vaswani et al., 2017), section 3.1.
@@ -45,7 +50,7 @@ You need a C compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [2.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v2.3.0) or later | gives the memory, lets your program replace where it comes from, and tells whether two arrays share memory |
 
 ## Installation
 
@@ -127,42 +132,67 @@ Each function is described in [`include/layernorm.h`](include/layernorm.h).
 
 | Function | What it does |
 |---|---|
-| `struct layer_norm *layer_norm_create(int features)` | Creates a LayerNorm over `features` features; the gain starts at 1 and the shift at 0; NULL for fewer than one feature, or when the memory is missing. |
-| `void layer_norm_destroy(struct layer_norm *layer_norm)` | Frees a LayerNorm and its gain and shift; NULL does nothing. |
-| `int layer_norm_forward(const struct layer_norm *layer_norm, const double *input, double *output)` | The forward pass over one vector of `features` values: y = gain * (x - mean) / sqrt(variance + eps) + shift; returns 0 on success, 1 on a NULL argument. |
-| `int layer_norm_backward(const struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input)` | The backward pass: writes the gradients of the gain, the shift and the input into the three caller-provided buffers of `features` values each; it is stateless, recomputing the mean and the standard deviation from `input`; returns 0 on success, 1 on a NULL argument. |
-| `int layer_norm_forward_rows(const struct layer_norm *layer_norm, const double *input, double *output, int rows)` | The forward pass over each of the `rows` rows of a row-major block, in order; returns 0 on success, 1 on a NULL argument or on `rows` below 1. |
-| `int layer_norm_backward_rows(const struct layer_norm *layer_norm, const double *input, const double *d_output, double *d_gain, double *d_shift, double *d_input, double *d_gain_scratch, double *d_shift_scratch, int rows)` | The backward pass over each of the `rows` rows: zeroes `d_gain` and `d_shift`, adds each row's parameter gradients to them, and writes each row's own input gradient; the two scratch buffers hold `features` values each; returns 0 on success, 1 on a NULL argument or on `rows` below 1. |
-| `double *layer_norm_gain(struct layer_norm *layer_norm)` | The pointer to the `features` gain values; NULL for a NULL LayerNorm. |
-| `double *layer_norm_shift(struct layer_norm *layer_norm)` | The pointer to the `features` shift values; NULL for a NULL LayerNorm. |
+| `struct layer_norm *layer_norm_create(int features)` | Creates a LayerNorm; the gain starts at 1 and the shift at 0; NULL for fewer than one feature, or when the memory is missing. |
+| `void layer_norm_destroy(struct layer_norm *layer_norm)` | Frees a LayerNorm; NULL does nothing. |
+| `int layer_norm_forward(const struct layer_norm *layer_norm, const double *input, double *output)` | The forward pass for one row. |
+| `int layer_norm_forward_rows(const struct layer_norm *layer_norm, const double *input, double *output, int rows)` | The same for each of the `rows` rows of a row-major block. |
+| `int layer_norm_backward(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass)` | The gradients of the input, the gain and the shift for one row. |
+| `int layer_norm_backward_rows(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, int rows)` | The same for `rows` rows: the gradients of the gain and the shift are the sums over the rows. |
+| `int layer_norm_features(const struct layer_norm *layer_norm)` | The number of features; 0 for a NULL LayerNorm. |
+| `double *layer_norm_gain(struct layer_norm *layer_norm)` | The gain, one value per feature; NULL for a NULL LayerNorm. |
+| `double *layer_norm_shift(struct layer_norm *layer_norm)` | The shift, one value per feature; NULL for a NULL LayerNorm. |
 
-The named constant: `LAYER_NORM_EPSILON` is `1e-5`, the value the common implementations use by
-default; it is added to the variance, keeping the divisor away from zero.
+A function that returns an `int` status gives 0 when it did its work. It gives 1 and writes
+nothing when a pointer is NULL where one is needed, when the number of rows is below 1 or so large
+that a `size_t` can't hold the size of an array, or when an array that it writes shares memory
+with another array of the call or with the LayerNorm. One case is allowed: the output of the
+forward pass can be the array of the input itself.
 
-The LayerNorm is public: `struct layer_norm` holds `int features`, the gain `double *gain` and the
-shift `double *shift`, one value per feature. The layer owns its gain and shift;
-`layer_norm_destroy` releases both. A program reads and writes the parameter values through the
-accessors, so the storage can change without breaking it.
+`struct layer_norm_backward_pass` names the arrays of a backward pass:
 
-One forward pass, over the features of one input vector `x` with the gain `g` and the shift `b`:
+| Field | What it is |
+|---|---|
+| `input`, `d_output` | what goes in: the input of the forward pass, and the gradient of the loss with respect to the output |
+| `d_input`, `d_gain`, `d_shift` | what comes out: the gradients of the input, the gain and the shift. Only `d_input` may be `NULL`, and is skipped then |
 
-```text
-mean                 = (1/N) * sum_i x_i
-variance             = (1/N) * sum_i (x_i - mean)^2
-reciprocal_deviation = 1 / sqrt(variance + epsilon)
-y_i                  = g_i * (x_i - mean) * reciprocal_deviation + b_i
-```
+A row with NaN or an infinity in it, or with values so large that their variance isn't finite,
+gives NaN for its whole output, and for the gradients of its input and of the gain. Values between
+-1e149 and 1e149 are never too large.
 
-The backward pass, over the output gradient `d_output` of the sum of the outputs:
+`LAYER_NORM_EPSILON` is `1e-5`, the value the common implementations use by default. It is added to
+the variance, and keeps the divisor away from zero.
 
-```text
-d_shift_i = d_output_i
-d_gain_i  = d_output_i * x_hat_i
-d_input_i = reciprocal_deviation * (dx_hat_i - mean_d - x_hat_i * mean_dx)
-```
+## From version 2 to version 3
 
-where `x_hat_i = (x_i - mean) * reciprocal_deviation` is the normalized input, `dx_hat_i = d_output_i * g_i`,
-`mean_d = (1/N) * sum_i dx_hat_i` and `mean_dx = (1/N) * sum_i dx_hat_i * x_hat_i`.
+The compiler reports each use of a field that is gone, and each call with other arguments.
+
+| Version 2 | Version 3 |
+|---|---|
+| `layer_norm_backward(layer_norm, input, d_output, d_gain, d_shift, d_input)` | `layer_norm_backward(layer_norm, &pass)`, with `struct layer_norm_backward_pass pass = {.input = input, .d_output = d_output, .d_input = d_input, .d_gain = d_gain, .d_shift = d_shift};` |
+| `layer_norm_backward_rows(layer_norm, input, d_output, d_gain, d_shift, d_input, d_gain_scratch, d_shift_scratch, rows)` | `layer_norm_backward_rows(layer_norm, &pass, rows)`, with the same struct. The two scratch arrays are gone |
+| `layer_norm->features` | `layer_norm_features(layer_norm)` |
+| `layer_norm->gain`, `layer_norm->shift` | `layer_norm_gain(layer_norm)`, `layer_norm_shift(layer_norm)` |
+
+These calls compile as before, or with the new struct, and answer otherwise:
+
+| Call | Version 2 | Version 3 |
+|---|---|---|
+| any pass | rounded the mean, and lost digits for a row far from 0: values around 1e9 with differences of 3 had an error of 2e-6 | has an error below 1e-14 there |
+| a row of many equal values, such as 1000 times `1e12 + 0.1` | could give any number between -1 and 1 before the gain | gives 0 before the gain, so the output is the shift |
+| a row whose variance isn't finite, such as one with `1e200` and `-1e200` | gave 0 before the gain, and gradients of 0 | gives NaN |
+| a pass that writes an array which shares memory with another one | returned 0, mostly with wrong numbers | returns 1, and writes nothing. The output of the forward pass can still be the input's own array |
+| `layer_norm_backward()` without a place for `d_input` | returned 1 | skips this gradient |
+| `layer_norm_backward()` where `d_output` or a gradient of the gain is `-0.0` | gave `-0.0` | gives `0.0` |
+
+**The last digits of ordinary results change too.** For rows of random numbers around 0 with a
+standard deviation of 1, about one result in four is another number than in version 2, by less than
+3e-15. So a training that starts again from the same numbers doesn't end with the same bits.
+
+One row at a time takes longer than in version 2, because each call looks at its arrays first: for
+16 features, the forward pass takes 59 ns in place of 30, and the backward pass 103 in place of 59.
+For 512 features there is no difference. A program with many small rows gives them to one call.
+
+Version 3 needs liballocator 2.3.0 or later.
 
 ## License
 
