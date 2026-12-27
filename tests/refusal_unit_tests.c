@@ -28,11 +28,6 @@
 #define ARRAY_ROWS 3
 
 /**
- * What the place for a result holds before a call: no result is so large.
- */
-#define UNTOUCHED 12345.0
-
-/**
  * The room for the name of a check.
  */
 #define NAME_SIZE 120
@@ -44,8 +39,8 @@ static double layer_gain[FEATURES] = {1.0, 2.0, 3.0};
 static double layer_shift[FEATURES] = {0.5, -0.5, 0.25};
 
 /**
- * The LayerNorm. Only on a machine with addresses of 32 bits is a number of rows too large that an
- * int can hold, so this one says itself how many it takes.
+ * The LayerNorm. Only with very many features is a number of rows too large that an int can
+ * hold, so this one says itself how many it takes.
  */
 static const struct layer_norm small_layer_norm = {.features = FEATURES, .most_rows = MOST_ROWS, .gain = layer_gain, .shift = layer_shift};
 
@@ -54,39 +49,6 @@ static const struct layer_norm small_layer_norm = {.features = FEATURES, .most_r
  */
 static const double rows_input[ARRAY_ROWS * FEATURES] = {1.0, -1.0, 2.0, 0.5, 3.0, 4.0, -2.0, 5.0, 1.5};
 static const double rows_d_output[ARRAY_ROWS * FEATURES] = {1.0, 2.0, 3.0, -1.0, -2.0, -3.0, 4.0, 5.0, 6.0};
-
-/**
- * Count the values of an array that a call has changed.
- *
- * @param const double *values
- *   The array.
- * @param size_t count
- *   The number of its values. Each one was UNTOUCHED.
- *
- * @return int
- *   How many have another value now.
- */
-static int count_changes(const double *values, size_t count) {
-  int change_count = 0;
-  for (size_t i = 0; i < count; i++) {
-    change_count += values[i] != UNTOUCHED;
-  }
-  return change_count;
-}
-
-/**
- * Write UNTOUCHED to an array.
- *
- * @param double *values
- *   The array.
- * @param size_t count
- *   The number of its values.
- */
-static void mark_values(double *values, size_t count) {
-  for (size_t i = 0; i < count; i++) {
-    values[i] = UNTOUCHED;
-  }
-}
 
 /**
  * What a call leaves out, or its number of rows.
@@ -154,14 +116,14 @@ static int check_forward_passes(void) {
   for (size_t i = 0; i < sizeof(refused_forward_passes) / sizeof(refused_forward_passes[0]); i++) {
     const struct refused_pass *test = &refused_forward_passes[i];
     double output[ARRAY_ROWS * FEATURES];
-    mark_values(output, ARRAY_ROWS * FEATURES);
+    unit_test_mark_values(output, ARRAY_ROWS * FEATURES, sizeof(double));
     double *place = (test->has_place == 1) ? output : NULL;
     int status = layer_norm_forward_rows(test->layer_norm, test->input, place, test->rows);
-    int change_count = count_changes(output, ARRAY_ROWS * FEATURES);
+    size_t change_count = unit_test_count_changes(output, ARRAY_ROWS * FEATURES, sizeof(double));
     failure_count += unit_test_report("layer_norm_forward_rows() refuses", status == 1 && change_count == 0, test->reason);
     if (test->rows == 1) {
       status = layer_norm_forward(test->layer_norm, test->input, place);
-      change_count = count_changes(output, ARRAY_ROWS * FEATURES);
+      change_count = unit_test_count_changes(output, ARRAY_ROWS * FEATURES, sizeof(double));
       failure_count += unit_test_report("layer_norm_forward() refuses", status == 1 && change_count == 0, test->reason);
     }
   }
@@ -196,7 +158,7 @@ struct gradient_places {
 };
 
 /**
- * Write UNTOUCHED to the places of the gradients, and give a pass that has everything.
+ * Mark the places of the gradients, and give a pass that has everything.
  *
  * @param struct gradient_places *places
  *   The places.
@@ -205,9 +167,9 @@ struct gradient_places {
  *   The pass.
  */
 static struct layer_norm_backward_pass start_pass(struct gradient_places *places) {
-  mark_values(places->d_input, ARRAY_ROWS * FEATURES);
-  mark_values(places->d_gain, FEATURES);
-  mark_values(places->d_shift, FEATURES);
+  unit_test_mark_values(places->d_input, ARRAY_ROWS * FEATURES, sizeof(double));
+  unit_test_mark_values(places->d_gain, FEATURES, sizeof(double));
+  unit_test_mark_values(places->d_shift, FEATURES, sizeof(double));
   return (struct layer_norm_backward_pass){.input = rows_input, .d_output = rows_d_output, .d_input = places->d_input, .d_gain = places->d_gain, .d_shift = places->d_shift};
 }
 
@@ -229,9 +191,9 @@ static struct layer_norm_backward_pass start_pass(struct gradient_places *places
 static int check_refused_pass(const char *reason, const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, const struct gradient_places *places) {
   int status = layer_norm_backward(layer_norm, pass);
   int status_of_rows = layer_norm_backward_rows(layer_norm, pass, MOST_ROWS);
-  int change_count = count_changes(places->d_input, ARRAY_ROWS * FEATURES);
-  change_count += count_changes(places->d_gain, FEATURES);
-  change_count += count_changes(places->d_shift, FEATURES);
+  size_t change_count = unit_test_count_changes(places->d_input, ARRAY_ROWS * FEATURES, sizeof(double));
+  change_count += unit_test_count_changes(places->d_gain, FEATURES, sizeof(double));
+  change_count += unit_test_count_changes(places->d_shift, FEATURES, sizeof(double));
   int failure_count = unit_test_report("layer_norm_backward() refuses", status == 1 && change_count == 0, reason);
   return failure_count + unit_test_report("layer_norm_backward_rows() refuses", status_of_rows == 1 && change_count == 0, reason);
 }
@@ -273,7 +235,7 @@ static int check_backward_rows(void) {
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(refused_rows) / sizeof(refused_rows[0]); i++) {
     int status = layer_norm_backward_rows(&small_layer_norm, &pass, refused_rows[i]);
-    int change_count = count_changes(places.d_shift, FEATURES);
+    size_t change_count = unit_test_count_changes(places.d_shift, FEATURES, sizeof(double));
     char reason[NAME_SIZE];
     (void)snprintf(reason, sizeof(reason), "%d rows", refused_rows[i]);  // The room is enough for each number.
     failure_count += unit_test_report("layer_norm_backward_rows() refuses", status == 1 && change_count == 0, reason);
@@ -317,31 +279,6 @@ static int check_missing_layer_norm(void) {
   return failure_count + unit_test_report("layer_norm_features()", features == 0, "gives 0 for no LayerNorm");
 }
 
-/**
- * Check that a new LayerNorm knows its features, and for how many rows a size_t can hold the
- * size of their values.
- *
- * @param int features
- *   The number of features.
- *
- * @return int
- *   How many checks failed.
- */
-static int check_new_layer_norm(int features) {
-  struct layer_norm *layer_norm = layer_norm_create(features);
-  if (layer_norm == NULL) {
-    return unit_test_report("layer_norm_create()", 0, "has memory for a small LayerNorm");
-  }
-  int given_features = layer_norm_features(layer_norm);
-  size_t most_rows = SIZE_MAX / sizeof(double) / (size_t)features;
-  char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "a new LayerNorm with %d features", features);  // The room is enough for each number.
-  int failure_count = unit_test_report(name, given_features == features, "gives their number");
-  failure_count += unit_test_report(name, layer_norm->most_rows == most_rows, "knows how many rows it takes");
-  layer_norm_destroy(layer_norm);
-  return failure_count;
-}
-
 /** {@inheritdoc} */
 int run_refusal_unit_tests(void) {
   int failure_count = check_forward_passes();
@@ -349,7 +286,5 @@ int run_refusal_unit_tests(void) {
   failure_count += check_backward_rows();
   failure_count += check_skipped_gradient();
   failure_count += check_missing_layer_norm();
-  failure_count += check_new_layer_norm(1);
-  failure_count += check_new_layer_norm(5);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

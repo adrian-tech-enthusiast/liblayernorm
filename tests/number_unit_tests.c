@@ -239,8 +239,87 @@ static int is_all_nan(const double *values, size_t count) {
 }
 
 /**
- * Check that a special row in the middle of a block gives NaN, and that the rows beside it give
- * the same as alone.
+ * The results of a block of rows.
+ */
+struct block_results {
+
+  /**
+   * The output.
+   *
+   * @var double output[ROWS * FEATURES].
+   */
+  double output[ROWS * FEATURES];
+
+  /**
+   * The gradient of the input.
+   *
+   * @var double d_input[ROWS * FEATURES].
+   */
+  double d_input[ROWS * FEATURES];
+
+  /**
+   * The gradient of the gain.
+   *
+   * @var double d_gain[FEATURES].
+   */
+  double d_gain[FEATURES];
+
+  /**
+   * The gradient of the shift.
+   *
+   * @var double d_shift[FEATURES].
+   */
+  double d_shift[FEATURES];
+};
+
+/**
+ * Run both passes over a block of three rows: near_row, a special row, and near_row again.
+ *
+ * @param const double *special_values
+ *   The values of the row in the middle.
+ * @param struct block_results *results
+ *   Receives the results.
+ *
+ * @return int
+ *   0 when both passes took the block; otherwise another number.
+ */
+static int run_block(const double *special_values, struct block_results *results) {
+  double input[ROWS * FEATURES];
+  double rows_d_output[ROWS * FEATURES];
+  for (size_t i = 0; i < FEATURES; i++) {
+    input[i] = near_row[i];
+    input[MIDDLE_START + i] = special_values[i];
+    input[(2 * FEATURES) + i] = near_row[i];
+    rows_d_output[i] = d_output[i];
+    rows_d_output[MIDDLE_START + i] = d_output[i];
+    rows_d_output[(2 * FEATURES) + i] = d_output[i];
+  }
+  const struct layer_norm_backward_pass pass = {.input = input, .d_output = rows_d_output, .d_input = results->d_input, .d_gain = results->d_gain, .d_shift = results->d_shift};
+  int status = layer_norm_forward_rows(&layer_norm, input, results->output, ROWS);
+  return status + layer_norm_backward_rows(&layer_norm, &pass, ROWS);
+}
+
+/**
+ * Check that the rows beside a special row give the same as alone, and that the gradient of the
+ * shift, which needs no input, is the sum over the three rows.
+ *
+ * @param const struct block_results *results
+ *   The results of the block.
+ *
+ * @return int
+ *   How many checks failed.
+ */
+static int check_rows_beside(const struct block_results *results) {
+  static const double expected_d_shift[FEATURES] = {1.5, -3.0, 0.75, 6.0, -2.25, 3.0, 0.375};
+  int failure_count = unit_test_identical("the gradient of the shift beside it", results->d_shift, expected_d_shift, FEATURES);
+  failure_count += unit_test_array("the output of the row before it", results->output, near_results.output, FEATURES, TOLERANCE);
+  failure_count += unit_test_array("the output of the row behind it", &results->output[2 * FEATURES], near_results.output, FEATURES, TOLERANCE);
+  failure_count += unit_test_array("the gradient of the input before it", results->d_input, near_results.d_input, FEATURES, TOLERANCE);
+  return failure_count + unit_test_array("the gradient of the input behind it", &results->d_input[2 * FEATURES], near_results.d_input, FEATURES, TOLERANCE);
+}
+
+/**
+ * Check that a special row in the middle of a block gives NaN, and changes no row beside it.
  *
  * @param const struct special_row *test
  *   The row.
@@ -249,36 +328,16 @@ static int is_all_nan(const double *values, size_t count) {
  *   How many checks failed.
  */
 static int check_special_row(const struct special_row *test) {
-  double input[ROWS * FEATURES];
-  double rows_d_output[ROWS * FEATURES];
-  for (size_t i = 0; i < FEATURES; i++) {
-    input[i] = near_row[i];
-    input[MIDDLE_START + i] = test->values[i];
-    input[(2 * FEATURES) + i] = near_row[i];
-    rows_d_output[i] = d_output[i];
-    rows_d_output[MIDDLE_START + i] = d_output[i];
-    rows_d_output[(2 * FEATURES) + i] = d_output[i];
-  }
-  double output[ROWS * FEATURES];
-  double d_input[ROWS * FEATURES];
-  double d_gain[FEATURES];
-  double d_shift[FEATURES];
-  const struct layer_norm_backward_pass pass = {.input = input, .d_output = rows_d_output, .d_input = d_input, .d_gain = d_gain, .d_shift = d_shift};
-  int status = layer_norm_forward_rows(&layer_norm, input, output, ROWS);
-  status += layer_norm_backward_rows(&layer_norm, &pass, ROWS);
+  struct block_results results;
+  int status = run_block(test->values, &results);
   int failure_count = unit_test_report(test->name, status == 0, "is taken by both passes");
-  int is_output_nan = is_all_nan(&output[MIDDLE_START], FEATURES);
+  int is_output_nan = is_all_nan(&results.output[MIDDLE_START], FEATURES);
   failure_count += unit_test_report(test->name, is_output_nan == 1, "gives NaN for the output of its row");
-  int is_d_input_nan = is_all_nan(&d_input[MIDDLE_START], FEATURES);
+  int is_d_input_nan = is_all_nan(&results.d_input[MIDDLE_START], FEATURES);
   failure_count += unit_test_report(test->name, is_d_input_nan == 1, "gives NaN for the gradient of its row's input");
-  int is_d_gain_nan = is_all_nan(d_gain, FEATURES);
+  int is_d_gain_nan = is_all_nan(results.d_gain, FEATURES);
   failure_count += unit_test_report(test->name, is_d_gain_nan == 1, "gives NaN for the gradient of the gain");
-  const double expected_d_shift[FEATURES] = {1.5, -3.0, 0.75, 6.0, -2.25, 3.0, 0.375};
-  failure_count += unit_test_identical("the gradient of the shift beside it", d_shift, expected_d_shift, FEATURES);
-  failure_count += unit_test_array("the output of the row before it", output, near_results.output, FEATURES, TOLERANCE);
-  failure_count += unit_test_array("the output of the row behind it", &output[2 * FEATURES], near_results.output, FEATURES, TOLERANCE);
-  failure_count += unit_test_array("the gradient of the input before it", d_input, near_results.d_input, FEATURES, TOLERANCE);
-  return failure_count + unit_test_array("the gradient of the input behind it", &d_input[2 * FEATURES], near_results.d_input, FEATURES, TOLERANCE);
+  return failure_count + check_rows_beside(&results);
 }
 
 /**
