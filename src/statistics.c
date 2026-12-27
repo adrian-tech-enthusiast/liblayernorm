@@ -48,7 +48,7 @@ static double find_reciprocal_deviation(double variance) {
 }
 
 /** {@inheritdoc} */
-struct row_statistics layer_norm_find_statistics(const double *values, int count) {
+struct row_statistics layer_norm_internal_find_statistics(const double *values, int count) {
   double mean = find_mean(values, count);
   double sum = 0.0;
   double squared_sum = 0.0;

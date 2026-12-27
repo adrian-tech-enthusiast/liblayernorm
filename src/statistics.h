@@ -59,7 +59,7 @@ struct row_statistics {
  * @see https://doi.org/10.1080/00031305.1983.10483115
  *   Chan, Golub and LeVeque, 1983.
  */
-struct row_statistics layer_norm_find_statistics(const double *values, int count);
+struct row_statistics layer_norm_internal_find_statistics(const double *values, int count);
 
 /**
  * Normalize one value of a row.
@@ -77,7 +77,7 @@ struct row_statistics layer_norm_find_statistics(const double *values, int count
  * @return double
  *   The normalized value.
  */
-static inline double layer_norm_normalize(struct row_statistics statistics, double value) {
+static inline double layer_norm_internal_normalize(struct row_statistics statistics, double value) {
   double deviation = (value - statistics.mean) - statistics.correction;
   return deviation * statistics.reciprocal_deviation;
 }

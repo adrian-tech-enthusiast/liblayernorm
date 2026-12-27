@@ -53,6 +53,6 @@ struct layer_norm {
  * @return int
  *   1 from one row on, as long as a size_t can hold the size of the rows; otherwise 0.
  */
-int layer_norm_takes_rows(const struct layer_norm *layer_norm, int rows);
+int layer_norm_internal_can_take_rows(const struct layer_norm *layer_norm, int rows);
 
 #endif // LAYER_H
