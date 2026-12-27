@@ -190,7 +190,8 @@ standard deviation of 1, about one result in four is another number than in vers
 
 One row at a time takes longer than in version 2, because each call looks at its arrays first: for
 16 features, the forward pass takes 59 ns in place of 30, and the backward pass 103 in place of 59.
-For 512 features there is no difference. A program with many small rows gives them to one call.
+For 512 features, the forward pass takes the same time, and the backward pass 1.9 µs in place of
+1.6. A program with many rows gives them to one call, which takes at most a little longer.
 
 Version 3 needs liballocator 2.3.0 or later.
 
