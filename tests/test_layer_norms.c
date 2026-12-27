@@ -9,7 +9,7 @@
 #include "test_layer_norms.h"
 
 /** {@inheritdoc} */
-struct layer_norm *create_plain_layer_norm(int features) {
+struct layer_norm* create_plain_layer_norm(int features) {
   struct layer_norm *layer_norm = layer_norm_create(features);
   const double *gain = layer_norm_gain(layer_norm);
   const double *shift = layer_norm_shift(layer_norm);
@@ -22,7 +22,7 @@ struct layer_norm *create_plain_layer_norm(int features) {
 }
 
 /** {@inheritdoc} */
-struct layer_norm *create_test_layer_norm(int features, const double *gain, const double *shift) {
+struct layer_norm* create_test_layer_norm(int features, const double *gain, const double *shift) {
   struct layer_norm *layer_norm = create_plain_layer_norm(features);
   if (layer_norm == NULL) {
     return NULL;

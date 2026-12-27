@@ -86,7 +86,7 @@ struct layer_norm;
  *   The new LayerNorm, which layer_norm_destroy() frees. NULL for fewer than one
  *   feature, or when the memory is missing.
  */
-struct layer_norm *layer_norm_create(int features);
+struct layer_norm* layer_norm_create(int features);
 
 /**
  * Free the memory associated to a LayerNorm.
@@ -118,7 +118,7 @@ int layer_norm_features(const struct layer_norm *layer_norm);
  * @return double*
  *   The gain, one value per feature. It belongs to the LayerNorm. NULL without a LayerNorm.
  */
-double *layer_norm_gain(const struct layer_norm *layer_norm);
+double* layer_norm_gain(const struct layer_norm *layer_norm);
 
 /**
  * Give the way to the shift, to read it and to change it.
@@ -129,7 +129,7 @@ double *layer_norm_gain(const struct layer_norm *layer_norm);
  * @return double*
  *   The shift, one value per feature. It belongs to the LayerNorm. NULL without a LayerNorm.
  */
-double *layer_norm_shift(const struct layer_norm *layer_norm);
+double* layer_norm_shift(const struct layer_norm *layer_norm);
 
 /**
  * Do the forward pass for one row: normalize it, scale it by the gain and add the shift.

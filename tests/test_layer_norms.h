@@ -18,7 +18,7 @@
  *   The LayerNorm, which layer_norm_destroy() frees. NULL when the memory or a place is
  *   missing, and a failed check says so.
  */
-struct layer_norm *create_plain_layer_norm(int features);
+struct layer_norm* create_plain_layer_norm(int features);
 
 /**
  * Create a LayerNorm with this gain and this shift.
@@ -33,6 +33,6 @@ struct layer_norm *create_plain_layer_norm(int features);
  * @return struct layer_norm*
  *   The LayerNorm, as create_plain_layer_norm() gives it.
  */
-struct layer_norm *create_test_layer_norm(int features, const double *gain, const double *shift);
+struct layer_norm* create_test_layer_norm(int features, const double *gain, const double *shift);
 
 #endif // TEST_LAYER_NORMS_H
