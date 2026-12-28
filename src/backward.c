@@ -61,6 +61,9 @@ static int are_gradients_apart(const struct layer_norm *layer_norm, const struct
 
 /**
  * What the gradients of one row are calculated from.
+ *
+ * Three loops normalize the row's values again. The two that write a gradient take a copy of the
+ * statistics first, because the compiler can't know that no gradient is written over them.
  */
 struct backward_row {
 
@@ -126,7 +129,6 @@ static struct backward_row start_row(const struct layer_norm *layer_norm, const 
  *   The sums for the shift.
  */
 static void add_parameter_gradients(const struct backward_row *row, double *d_gain, double *d_shift) {
-  // A copy, because the compiler can't know that no gradient is written over the row's own.
   struct row_statistics statistics = row->statistics;
   for (int i = 0; i < row->layer_norm->features; i++) {
     double x_hat = layer_norm_internal_normalize(statistics, row->input[i]);
