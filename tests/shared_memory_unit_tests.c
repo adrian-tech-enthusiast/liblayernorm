@@ -5,7 +5,7 @@
  * An array that a call writes may not share a value with another one: a result would be
  * written over a number that is still needed. Only the output of the forward pass can be the
  * input's own array. The gain and the shift are such arrays too, so each test makes a LayerNorm
- * whose values stand where the check wants them.
+ * by hand, whose values stand where the check wants them.
  */
 
 #include <stddef.h>
@@ -81,7 +81,7 @@ static const struct unit_test_shared_array backward_rows_arrays[] = {
  */
 static int run_forward(void *const *arrays, void *context) {
   const int *rows = context;
-  const struct layer_norm layer_norm = {.features = FEATURES, .most_rows = ROWS, .gain = arrays[1], .shift = arrays[2]};
+  const struct layer_norm layer_norm = {.features = FEATURES, .most_rows = layer_norm_internal_find_most_rows(FEATURES), .gain = arrays[1], .shift = arrays[2]};
   return (*rows == 1) ? layer_norm_forward(&layer_norm, arrays[0], arrays[3]) : layer_norm_forward_rows(&layer_norm, arrays[0], arrays[3], *rows);
 }
 
@@ -99,7 +99,7 @@ static int run_forward(void *const *arrays, void *context) {
  */
 static int run_backward(void *const *arrays, void *context) {
   const int *rows = context;
-  const struct layer_norm layer_norm = {.features = FEATURES, .most_rows = ROWS, .gain = arrays[2], .shift = arrays[3]};
+  const struct layer_norm layer_norm = {.features = FEATURES, .most_rows = layer_norm_internal_find_most_rows(FEATURES), .gain = arrays[2], .shift = arrays[3]};
   const struct layer_norm_backward_pass pass = {.input = arrays[0], .d_output = arrays[1], .d_input = arrays[4], .d_gain = arrays[5], .d_shift = arrays[6]};
   return (*rows == 1) ? layer_norm_backward(&layer_norm, &pass) : layer_norm_backward_rows(&layer_norm, &pass, *rows);
 }

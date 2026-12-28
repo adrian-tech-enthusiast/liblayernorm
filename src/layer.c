@@ -20,6 +20,11 @@ _Static_assert(INT_MAX == 2147483647, "liblayernorm needs an int of 32 bits: it 
 _Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "liblayernorm needs the usual double of 64 bits (IEEE 754): its results depend on how that rounds");
 
 /** {@inheritdoc} */
+size_t layer_norm_internal_find_most_rows(size_t features) {
+  return SIZE_MAX / sizeof(double) / features;
+}
+
+/** {@inheritdoc} */
 int layer_norm_internal_can_take_rows(const struct layer_norm *layer_norm, int rows) {
   return rows >= 1 && (size_t)rows <= layer_norm->most_rows;
 }
@@ -46,7 +51,7 @@ struct layer_norm* layer_norm_create(int features) {
     return NULL;
   }
   layer_norm->features = features;
-  layer_norm->most_rows = SIZE_MAX / sizeof(double) / (size_t)features;
+  layer_norm->most_rows = layer_norm_internal_find_most_rows((size_t)features);
 
   // The allocator refuses a size that no size_t can hold.
   layer_norm->gain = allocator_allocate((size_t)features, sizeof(double));
