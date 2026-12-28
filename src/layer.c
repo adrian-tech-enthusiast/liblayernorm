@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <allocator.h>
+#include <num.h>
 #include "../include/layernorm.h"
 #include "layer.h"
 
@@ -30,10 +31,9 @@ int layer_norm_internal_can_take_rows(const struct layer_norm *layer_norm, int r
  *   The LayerNorm.
  */
 static void start_parameters(struct layer_norm *layer_norm) {
-  for (int i = 0; i < layer_norm->features; i++) {
-    layer_norm->gain[i] = 1.0;
-    layer_norm->shift[i] = 0.0;
-  }
+  size_t features = (size_t)layer_norm->features;
+  num_fill(1.0, layer_norm->gain, features);
+  num_fill(0.0, layer_norm->shift, features);
 }
 
 /** {@inheritdoc} */

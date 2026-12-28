@@ -9,6 +9,7 @@
 
 #include <stddef.h>
 #include <allocator.h>
+#include <num.h>
 #include "../include/layernorm.h"
 #include "layer.h"
 #include "statistics.h"
@@ -219,20 +220,6 @@ static void add_row(const struct layer_norm *layer_norm, const struct layer_norm
   }
 }
 
-/**
- * Set some values to 0.
- *
- * @param double *values
- *   The values.
- * @param size_t count
- *   The number of values.
- */
-static void set_to_zero(double *values, size_t count) {
-  for (size_t i = 0; i < count; i++) {
-    values[i] = 0.0;
-  }
-}
-
 /** {@inheritdoc} */
 int layer_norm_backward_rows(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, int rows) {
   if (layer_norm == NULL || pass == NULL) {
@@ -245,8 +232,8 @@ int layer_norm_backward_rows(const struct layer_norm *layer_norm, const struct l
     return 1;
   }
   size_t features = (size_t)layer_norm->features;
-  set_to_zero(pass->d_gain, features);
-  set_to_zero(pass->d_shift, features);
+  num_fill(0.0, pass->d_gain, features);
+  num_fill(0.0, pass->d_shift, features);
   for (size_t t = 0; t < (size_t)rows; t++) {
     add_row(layer_norm, pass, t * features);
   }
