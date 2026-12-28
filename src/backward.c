@@ -4,6 +4,7 @@
  *
  * The gradients of the gain and of the shift are sums over the rows. Each row has its own gradient
  * of the input, in which the mean and the deviation couple all features of the row.
+ * docs/backward-pass.md derives the formulas step by step.
  */
 
 #include <stddef.h>
