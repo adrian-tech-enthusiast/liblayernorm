@@ -100,9 +100,9 @@ compiles with `-ffp-contract=off`, so a row gives the same bits with every instr
 It normalizes one row of four values:
 
 ```c
-#include <layernorm.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <layernorm.h>
 
 int main(void) {
   // A 4-feature LayerNorm; the gain starts at 1 and the shift at 0.
@@ -140,9 +140,9 @@ A LayerNorm learns its gain and its shift from the gradients of the backward pas
 them from the output of another one:
 
 ```c
-#include <layernorm.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <layernorm.h>
 
 /**
  * Do one round with four rows.
@@ -161,6 +161,7 @@ static int train_once(struct layer_norm *layer_norm, const double *input, const 
   for (int i = 0; i < 12; i++) {
     d_output[i] = output[i] - target[i];
   }
+
   // There is no d_input: nothing stands before this LayerNorm that needs the gradient of its input.
   const struct layer_norm_backward_pass pass = {
     .input = input,
