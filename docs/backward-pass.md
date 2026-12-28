@@ -114,8 +114,9 @@ d_input_1 = r * (1 - 0 - (-r) * (-r)) = r * (1 - r^2) = eps * r^3 = 0.0000099998
 ```
 
 and `d_input_2` is the same with the other sign. They are that small for a good reason: two features
-are always normalized to nearly -1 and 1, whatever their values are. Without `eps`, no change of the
-input could change the output, and both gradients would be 0.
+that are clearly apart, by much more than `sqrt(eps)`, are normalized to nearly -1 and 1, whatever
+their values are. Without `eps`, no small change of the input could change the output, and both
+gradients would be 0.
 
 `tests/difference_unit_tests.c` compares the gradients with finite differences, for rows with more
 features.
