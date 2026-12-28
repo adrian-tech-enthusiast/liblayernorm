@@ -64,12 +64,12 @@ uses liblayernorm doesn't need it:
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/liblayernorm/releases). These commands
-install version 3.0.1:
+install version 3.0.2:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v3.0.1
+   VERSION=v3.0.2
    sudo curl -fL https://github.com/adrian-tech-enthusiast/liblayernorm/releases/download/$VERSION/liblayernorm.so -o /usr/local/lib/liblayernorm.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/liblayernorm/$VERSION/include/layernorm.h -o /usr/local/include/layernorm.h
    ```
@@ -88,7 +88,7 @@ To put the library into your program instead, link `liblayernorm.a` from the sam
 gcc -o my_program my_program.c liblayernorm.a liballocator.a -lm
 ```
 
-To build both yourself, clone the repository, run `.github/build.sh`, and then
+To build the library yourself, clone the repository, run `.github/build.sh`, and then
 `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`. It
 compiles with `-ffp-contract=off`, so a row gives the same bits with every instruction set of a
 64-bit x86 machine. Without this option, the last digits can differ.
@@ -326,7 +326,7 @@ ns, version 2 → version 3:
 | 16 | 35 → 63 | 35 → 49 | 70 → 117 | 79 → 80 |
 | 512 | 1170 → 1220 | 1180 → 1205 | 1790 → 2200 | 1990 → 2060 |
 
-Version 3 needs liballocator 3.0.0 or later.
+Version 3 needs liballocator 3.1.0 or later.
 
 ## Contributing
 
