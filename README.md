@@ -58,7 +58,7 @@ uses liblayernorm doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.0.0) or later | has loops over arrays of numbers |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.1.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.1.0) or later | has loops over arrays of numbers |
 
 ## Installation
 
@@ -326,7 +326,7 @@ ns, version 2 → version 3:
 | 16 | 35 → 63 | 35 → 49 | 70 → 117 | 79 → 80 |
 | 512 | 1170 → 1220 | 1180 → 1205 | 1790 → 2200 | 1990 → 2060 |
 
-Version 3 needs liballocator 3.1.0 or later.
+Version 3 needs liballocator 3.2.0 or later.
 
 ## Contributing
 

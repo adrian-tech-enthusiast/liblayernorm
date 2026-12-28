@@ -22,22 +22,6 @@
 #include "statistics.h"
 
 /**
- * Find the mean of some values.
- *
- * @param const double *values
- *   The values.
- * @param int count
- *   The number of values, at least 1.
- *
- * @return double
- *   The mean.
- */
-static double find_mean(const double *values, int count) {
-  double sum = num_sum(values, (size_t)count);
-  return sum / (double)count;
-}
-
-/**
  * Give the reciprocal of the standard deviation.
  *
  * @param double variance
@@ -60,7 +44,7 @@ static double find_reciprocal_deviation(double variance) {
 
 /** {@inheritdoc} */
 struct row_statistics layer_norm_internal_find_statistics(const double *values, int count) {
-  double mean = find_mean(values, count);
+  double mean = num_mean(values, (size_t)count);
   double sum = 0.0;
   double squared_sum = 0.0;
   for (int i = 0; i < count; i++) {
