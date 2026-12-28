@@ -188,7 +188,7 @@ static int check_backward_rows(void) {
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(refused_rows) / sizeof(refused_rows[0]); i++) {
     int status = layer_norm_backward_rows(&layer_norm_set_by_hand, &pass, refused_rows[i]);
-    size_t change_count = unit_test_count_changes(results.d_shift, FEATURES, sizeof(double));
+    size_t change_count = count_changed_results(&results);
     char reason[NAME_SIZE];
     (void)snprintf(reason, sizeof(reason), "%d rows", refused_rows[i]); // The room is enough for each number.
     failure_count += unit_test_report("layer_norm_backward_rows() refuses", status == 1 && change_count == 0, reason);

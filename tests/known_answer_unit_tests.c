@@ -150,7 +150,8 @@ static int check_passes(const struct layer_norm *layer_norm, int rows) {
 }
 
 /**
- * Check the smallest LayerNorm: its only value is its own mean, so the output is the shift.
+ * Check the smallest LayerNorm: its only value is its own mean. So the output is the shift, and
+ * only the shift has a gradient that isn't 0.
  *
  * @return int
  *   How many checks failed.
@@ -163,11 +164,18 @@ static int check_smallest_layer_norm(void) {
     return 1;
   }
   static const double one_input = 5.0;
-  double one_output = 0.0;
-  int status = layer_norm_forward(layer_norm, &one_input, &one_output);
+  static const double one_d_output = -4.0;
+  struct pass_results results;
+  fill_results(&results);
+  const struct layer_norm_backward_pass pass = make_backward_pass(&one_input, &one_d_output, &results);
+  int forward_status = layer_norm_forward(layer_norm, &one_input, results.output);
+  int backward_status = layer_norm_backward(layer_norm, &pass);
   layer_norm_destroy(layer_norm);
-  int failure_count = unit_test_report("layer_norm_forward()", status == 0, "takes a row of one value");
-  return failure_count + unit_test_value("the output of a row of one value", one_output, 3.0, 0.0);
+  int failure_count = unit_test_report("both passes", forward_status == 0 && backward_status == 0, "take a row of one value");
+  failure_count += unit_test_value("the output of a row of one value", results.output[0], 3.0, 0.0);
+  failure_count += unit_test_value("the gradient of the input of a row of one value", results.d_input[0], 0.0, 0.0);
+  failure_count += unit_test_value("the gradient of the gain of a row of one value", results.d_gain[0], 0.0, 0.0);
+  return failure_count + unit_test_value("the gradient of the shift of a row of one value", results.d_shift[0], -4.0, 0.0);
 }
 
 /** {@inheritdoc} */

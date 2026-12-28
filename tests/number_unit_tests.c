@@ -1,6 +1,7 @@
 /**
  * @file number_unit_tests.c
- * @brief The tests of rows far from 0, of rows of equal values, and of NaN and infinities.
+ * @brief The tests of rows far from 0, of rows of equal values, of NaN and infinities, and of
+ *   -0.0.
  */
 
 #include <float.h>
@@ -325,6 +326,38 @@ static int check_largest_values(const struct layer_norm *layer_norm) {
   return failure_count + unit_test_array("the output of values of 1e149", output, expected, FEATURES, TOLERANCE);
 }
 
+/**
+ * Check that a gradient of -0.0 for the whole output gives 0.0 for the gain and for the shift,
+ * and never -0.0: both are sums that begin at 0.0.
+ *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
+ * @param int rows
+ *   The number of rows, at most ROWS.
+ *
+ * @return int
+ *   How many checks failed.
+ */
+static int check_negative_zeros(const struct layer_norm *layer_norm, int rows) {
+  double input[ROWS * FEATURES];
+  double negative_zeros[ROWS * FEATURES];
+  for (size_t i = 0; i < ROWS * FEATURES; i++) {
+    input[i] = near_row[i % FEATURES];
+    negative_zeros[i] = -0.0;
+  }
+  struct pass_results results;
+  const struct layer_norm_backward_pass pass = make_backward_pass(input, negative_zeros, &results);
+  int status = layer_norm_backward_rows(layer_norm, &pass, rows);
+  static const double zeros[FEATURES] = {0.0};
+  char name[NAME_SIZE];
+  (void)snprintf(name, sizeof(name), "a gradient of -0.0 for a block of %d", rows); // The room is enough for each number.
+  int failure_count = unit_test_report(name, status == 0, "is taken");
+  (void)snprintf(name, sizeof(name), "the gradient of the gain from -0.0, for a block of %d", rows); // The room is enough for each number.
+  failure_count += unit_test_identical(name, results.d_gain, zeros, FEATURES);
+  (void)snprintf(name, sizeof(name), "the gradient of the shift from -0.0, for a block of %d", rows); // The room is enough for each number.
+  return failure_count + unit_test_identical(name, results.d_shift, zeros, FEATURES);
+}
+
 /** {@inheritdoc} */
 int run_number_unit_tests(void) {
   struct layer_norm *layer_norm = create_test_layer_norm(FEATURES, layer_gain, layer_shift);
@@ -342,6 +375,8 @@ int run_number_unit_tests(void) {
     failure_count += check_special_row(layer_norm, &special_rows[i]);
   }
   failure_count += check_largest_values(layer_norm);
+  failure_count += check_negative_zeros(layer_norm, 1);
+  failure_count += check_negative_zeros(layer_norm, ROWS);
   layer_norm_destroy(layer_norm);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
