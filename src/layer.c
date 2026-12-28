@@ -47,6 +47,7 @@ struct layer_norm* layer_norm_create(int features) {
   }
   layer_norm->features = features;
   layer_norm->most_rows = SIZE_MAX / sizeof(double) / (size_t)features;
+
   // The allocator refuses a size that no size_t can hold.
   layer_norm->gain = allocator_allocate((size_t)features, sizeof(double));
   layer_norm->shift = allocator_allocate((size_t)features, sizeof(double));

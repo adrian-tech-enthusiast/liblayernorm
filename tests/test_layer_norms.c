@@ -15,7 +15,7 @@ struct layer_norm* create_plain_layer_norm(int features) {
   const double *shift = layer_norm_shift(layer_norm);
   if (gain == NULL || shift == NULL) {
     layer_norm_destroy(layer_norm);
-    (void)unit_test_report("layer_norm_create()", 0, "gives a small LayerNorm with a gain and a shift");  // The caller counts it: it gets no LayerNorm.
+    (void)unit_test_report("layer_norm_create()", 0, "gives a small LayerNorm with a gain and a shift"); // The caller counts it: it gets no LayerNorm.
     return NULL;
   }
   return layer_norm;

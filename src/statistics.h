@@ -5,6 +5,7 @@
  *
  * These functions belong to the library alone: the caller has checked the pointers.
  */
+
 #ifndef STATISTICS_H
 #define STATISTICS_H
 
