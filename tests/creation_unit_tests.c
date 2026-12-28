@@ -31,7 +31,7 @@ static int check_refused_features(void) {
   for (size_t i = 0; i < sizeof(refused_features) / sizeof(refused_features[0]); i++) {
     struct layer_norm *layer_norm = layer_norm_create(refused_features[i]);
     char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "refuses %d features", refused_features[i]);  // The room is enough for each number.
+    (void)snprintf(name, sizeof(name), "refuses %d features", refused_features[i]); // The room is enough for each number.
     failure_count += unit_test_report("layer_norm_create()", layer_norm == NULL, name);
     layer_norm_destroy(layer_norm);
   }
@@ -60,12 +60,12 @@ static int check_new_layer_norm(int features) {
   const double *shift = layer_norm_shift(layer_norm);
   size_t most_rows = SIZE_MAX / sizeof(double) / (size_t)features;
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "a new LayerNorm with %d features", features);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "a new LayerNorm with %d features", features); // The room is enough for each number.
   int failure_count = unit_test_report(name, given_features == features, "gives their number");
   failure_count += unit_test_report(name, layer_norm->most_rows == most_rows, "knows how many rows it takes");
-  (void)snprintf(name, sizeof(name), "the gain of %d features", features);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the gain of %d features", features); // The room is enough for each number.
   failure_count += unit_test_array(name, gain, ones, (size_t)features, 0.0);
-  (void)snprintf(name, sizeof(name), "the shift of %d features", features);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the shift of %d features", features); // The room is enough for each number.
   failure_count += unit_test_array(name, shift, zeros, (size_t)features, 0.0);
   layer_norm_destroy(layer_norm);
   return failure_count;

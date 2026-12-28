@@ -2,6 +2,7 @@
  * @file number_unit_tests.h
  * @brief The tests of rows far from 0, of rows of equal values, and of NaN and infinities.
  */
+
 #ifndef NUMBER_UNIT_TESTS_H
 #define NUMBER_UNIT_TESTS_H
 

@@ -155,13 +155,13 @@ static void fill_results(struct results *results) {
 static int compare_results(size_t rows, const struct results *actual) {
   struct results expected = expect_results(rows);
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "the output, for a block of %zu", rows);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the output, for a block of %zu", rows); // The room is enough for each number.
   int failure_count = unit_test_array(name, actual->output, expected.output, rows * FEATURES, TOLERANCE);
-  (void)snprintf(name, sizeof(name), "the gradient of the input, for a block of %zu", rows);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the gradient of the input, for a block of %zu", rows); // The room is enough for each number.
   failure_count += unit_test_array(name, actual->d_input, expected.d_input, rows * FEATURES, TOLERANCE);
-  (void)snprintf(name, sizeof(name), "the gradient of the gain, for a block of %zu", rows);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the gradient of the gain, for a block of %zu", rows); // The room is enough for each number.
   failure_count += unit_test_array(name, actual->d_gain, expected.d_gain, FEATURES, TOLERANCE);
-  (void)snprintf(name, sizeof(name), "the gradient of the shift, for a block of %zu", rows);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the gradient of the shift, for a block of %zu", rows); // The room is enough for each number.
   return failure_count + unit_test_array(name, actual->d_shift, expected.d_shift, FEATURES, TOLERANCE);
 }
 
@@ -183,7 +183,7 @@ static int check_passes(const struct layer_norm *layer_norm, int rows) {
   int forward_status = (rows == 1) ? layer_norm_forward(layer_norm, input, actual.output) : layer_norm_forward_rows(layer_norm, input, actual.output, rows);
   int backward_status = (rows == 1) ? layer_norm_backward(layer_norm, &pass) : layer_norm_backward_rows(layer_norm, &pass, rows);
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "take a block of %d", rows);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "take a block of %d", rows); // The room is enough for each number.
   int failure_count = unit_test_report("both passes", forward_status == 0 && backward_status == 0, name);
   return failure_count + compare_results((size_t)rows, &actual);
 }

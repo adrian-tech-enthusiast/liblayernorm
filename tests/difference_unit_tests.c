@@ -163,7 +163,7 @@ static int check_gradients(struct loss_case *test, const char *function_name) {
     double slopes[MOST_VALUES] = {0.0};
     int slope_status = unit_test_measure_slopes(checks[i].values, checks[i].count, STEP, calculate_loss, test, slopes);
     char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "%s, the gradient of the %s", function_name, checks[i].name);  // The room is enough for each name.
+    (void)snprintf(name, sizeof(name), "%s, the gradient of the %s", function_name, checks[i].name); // The room is enough for each name.
     failure_count += unit_test_report(name, slope_status == 0, "the loss has a slope for each number");
     failure_count += unit_test_array(name, checks[i].gradient, slopes, checks[i].count, TOLERANCE);
   }

@@ -58,7 +58,7 @@ uses liblayernorm doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.1.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.1.0) or later | has loops over arrays of numbers |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.4.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.4.0) or later | has loops over arrays of numbers |
 
 ## Installation
 

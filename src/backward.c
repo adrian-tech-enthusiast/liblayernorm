@@ -45,6 +45,7 @@ static int is_pass_complete(const struct layer_norm_backward_pass *pass) {
  */
 static int are_gradients_apart(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, size_t rows) {
   size_t row_size = (size_t)layer_norm->features * sizeof(double);
+
   // A d_input that was left out is NULL, and shares nothing.
   const struct allocator_block blocks[] = {
     {.start = pass->input, .size = rows * row_size, .is_written = 0},
@@ -214,6 +215,7 @@ static void write_input_gradient(const struct backward_row *row, double *d_input
 static void add_row(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, size_t start) {
   const struct backward_row row = start_row(layer_norm, &pass->input[start], &pass->d_output[start]);
   add_parameter_gradients(&row, pass->d_gain, pass->d_shift);
+
   // The normalization couples the features of a row, never two rows: nothing is added up here.
   if (pass->d_input != NULL) {
     write_input_gradient(&row, &pass->d_input[start]);

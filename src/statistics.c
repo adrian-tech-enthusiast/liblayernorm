@@ -35,8 +35,10 @@ static double find_reciprocal_deviation(double variance) {
   if (!isfinite(variance)) {
     return NAN;
   }
+
   // For a very long row of equal values, the rounding can bring the variance below 0.
   double real_variance = (variance > 0.0) ? variance : 0.0;
+
   // The paper adds nothing to the variance. Without it, a row of equal values divides by 0.
   double deviation = sqrt(real_variance + LAYER_NORM_EPSILON);
   return 1.0 / deviation;

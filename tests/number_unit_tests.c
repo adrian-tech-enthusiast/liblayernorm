@@ -116,15 +116,15 @@ static int check_far_row(double distance) {
   int status = layer_norm_forward(&layer_norm, input, actual.output);
   status += layer_norm_backward(&layer_norm, &pass);
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "a row at a distance of %g", distance);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "a row at a distance of %g", distance); // The room is enough for each number.
   int failure_count = unit_test_report(name, status == 0, "is taken by both passes");
-  (void)snprintf(name, sizeof(name), "the output of a row at a distance of %g", distance);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the output of a row at a distance of %g", distance); // The room is enough for each number.
   failure_count += unit_test_array(name, actual.output, near_results.output, FEATURES, TOLERANCE);
-  (void)snprintf(name, sizeof(name), "the gradient of the input of a row at a distance of %g", distance);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the gradient of the input of a row at a distance of %g", distance); // The room is enough for each number.
   failure_count += unit_test_array(name, actual.d_input, near_results.d_input, FEATURES, TOLERANCE);
-  (void)snprintf(name, sizeof(name), "the gradient of the gain of a row at a distance of %g", distance);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the gradient of the gain of a row at a distance of %g", distance); // The room is enough for each number.
   failure_count += unit_test_array(name, actual.d_gain, near_results.d_gain, FEATURES, TOLERANCE);
-  (void)snprintf(name, sizeof(name), "the gradient of the shift of a row at a distance of %g", distance);  // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the gradient of the shift of a row at a distance of %g", distance); // The room is enough for each number.
   return failure_count + unit_test_identical(name, actual.d_shift, near_results.d_shift, FEATURES);
 }
 
@@ -145,7 +145,7 @@ static int check_equal_values(void) {
     double output[FEATURES];
     int status = layer_norm_forward(&layer_norm, input, output);
     char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "the output of seven times %g", values[k]);  // The room is enough for each number.
+    (void)snprintf(name, sizeof(name), "the output of seven times %g", values[k]); // The room is enough for each number.
     failure_count += unit_test_report(name, status == 0, "is written");
     failure_count += unit_test_identical(name, output, layer_shift, FEATURES);
   }
@@ -317,7 +317,7 @@ static int run_block(const double *special_values, struct block_results *results
  */
 static int check_row_beside(const char *special_name, const char *what, const double *actual, const double *expected) {
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "%s: %s", special_name, what);  // The room is enough for each name.
+  (void)snprintf(name, sizeof(name), "%s: %s", special_name, what); // The room is enough for each name.
   return unit_test_array(name, actual, expected, FEATURES, TOLERANCE);
 }
 
@@ -336,7 +336,7 @@ static int check_row_beside(const char *special_name, const char *what, const do
 static int check_rows_beside(const char *special_name, const struct block_results *results) {
   static const double expected_d_shift[FEATURES] = {1.5, -3.0, 0.75, 6.0, -2.25, 3.0, 0.375};
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "%s: the gradient of the shift", special_name);  // The room is enough for each name.
+  (void)snprintf(name, sizeof(name), "%s: the gradient of the shift", special_name); // The room is enough for each name.
   int failure_count = unit_test_identical(name, results->d_shift, expected_d_shift, FEATURES);
   failure_count += check_row_beside(special_name, "the output of the row before it", results->output, near_results.output);
   failure_count += check_row_beside(special_name, "the output of the row behind it", &results->output[2 * FEATURES], near_results.output);
@@ -375,6 +375,7 @@ static int check_special_row(const struct special_row *test) {
  */
 static int check_largest_values(void) {
   static const double input[FEATURES] = {1e149, -1e149, 1e149, -1e149, 1e149, -1e149, 0.0};
+
   // The mean is 0, and the variance 6/7 * 1e298. Each result is +-sqrt(7/6) with the gain, and the shift.
   double reciprocal = sqrt(7.0 / 6.0);
   double expected[FEATURES];
