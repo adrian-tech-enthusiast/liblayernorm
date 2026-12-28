@@ -51,25 +51,25 @@ You need a C compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | gives the memory, lets your program replace where it comes from, and tells whether two arrays share memory |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.1) or later | gives the memory, lets your program replace where it comes from, and tells whether two arrays share memory |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses liblayernorm doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.4.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.4.0) or later | has loops over arrays of numbers |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.5.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.5.0) or later | has loops over arrays of numbers |
 
 ## Installation
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/liblayernorm/releases). These commands
-install version 3.0.2:
+install version 3.0.3:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v3.0.2
+   VERSION=v3.0.3
    sudo curl -fL https://github.com/adrian-tech-enthusiast/liblayernorm/releases/download/$VERSION/liblayernorm.so -o /usr/local/lib/liblayernorm.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/liblayernorm/$VERSION/include/layernorm.h -o /usr/local/include/layernorm.h
    ```
@@ -327,7 +327,7 @@ ns, version 2 → version 3:
 | 16 | 35 → 63 | 35 → 49 | 70 → 117 | 79 → 80 |
 | 512 | 1170 → 1220 | 1180 → 1205 | 1790 → 2200 | 1990 → 2060 |
 
-Version 3 needs liballocator 3.2.0 or later.
+Version 3 needs liballocator 3.2.1 or later.
 
 ## Contributing
 
