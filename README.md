@@ -39,7 +39,8 @@ What is different:
   values doesn't divide by 0.
 - **The name of the shift:** the paper calls it the bias.
 - **The backward pass:** the paper doesn't write the gradients down. They follow from the two
-  formulas by the chain rule, and the tests compare them with finite differences.
+  formulas by the chain rule: [docs/backward-pass.md](docs/backward-pass.md) has each step. The
+  tests compare them with finite differences.
 
 A transformer has this layer after each of its sub-layers:
 [Attention Is All You Need](https://arxiv.org/abs/1706.03762) (Vaswani et al., 2017), section 3.1.
