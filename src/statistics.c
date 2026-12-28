@@ -16,6 +16,8 @@
  */
 
 #include <math.h>
+#include <stddef.h>
+#include <num.h>
 #include "../include/layernorm.h"
 #include "statistics.h"
 
@@ -31,10 +33,7 @@
  *   The mean.
  */
 static double find_mean(const double *values, int count) {
-  double sum = 0.0;
-  for (int i = 0; i < count; i++) {
-    sum = sum + values[i];
-  }
+  double sum = num_sum(values, (size_t)count);
   return sum / (double)count;
 }
 
