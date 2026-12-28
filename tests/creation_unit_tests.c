@@ -15,11 +15,6 @@
 #include "test_layer_norms.h"
 
 /**
- * The room for the name of a check.
- */
-#define NAME_SIZE 80
-
-/**
  * Check that a LayerNorm needs a feature, and that nothing happens to one that isn't there.
  *
  * @return int

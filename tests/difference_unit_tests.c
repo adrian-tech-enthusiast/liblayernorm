@@ -27,7 +27,7 @@
 #define STEP 1e-4
 
 /**
- * The number of features, and the most rows.
+ * The number of features, and the most rows. struct pass_results has room for them.
  */
 #define FEATURES 4
 #define MOST_ROWS 3
@@ -36,11 +36,6 @@
  * The most numbers that one gradient is of: those of the input.
  */
 #define MOST_VALUES (MOST_ROWS * FEATURES)
-
-/**
- * Room for the name of a check.
- */
-#define NAME_SIZE 80
 
 /**
  * The weights of the outputs in the loss.
@@ -143,10 +138,8 @@ struct gradient_check {
  *   How many checks failed.
  */
 static int check_gradients(struct loss_case *test, const char *function_name) {
-  double d_input[MOST_ROWS * FEATURES];
-  double d_gain[FEATURES];
-  double d_shift[FEATURES];
-  const struct layer_norm_backward_pass pass = {.input = test->input, .d_output = loss_weights, .d_input = d_input, .d_gain = d_gain, .d_shift = d_shift};
+  struct pass_results results;
+  const struct layer_norm_backward_pass pass = make_backward_pass(test->input, loss_weights, &results);
   int status = (test->rows == 1) ? layer_norm_backward(test->layer_norm, &pass) : layer_norm_backward_rows(test->layer_norm, &pass, test->rows);
   if (status != 0) {
     return unit_test_report(function_name, 0, "takes the arrays");
@@ -154,9 +147,9 @@ static int check_gradients(struct loss_case *test, const char *function_name) {
   double *gain = layer_norm_gain(test->layer_norm);
   double *shift = layer_norm_shift(test->layer_norm);
   const struct gradient_check checks[] = {
-    {"input", test->input, d_input, (size_t)test->rows * FEATURES},
-    {"gain", gain, d_gain, FEATURES},
-    {"shift", shift, d_shift, FEATURES},
+    {"input", test->input, results.d_input, (size_t)test->rows * FEATURES},
+    {"gain", gain, results.d_gain, FEATURES},
+    {"shift", shift, results.d_shift, FEATURES},
   };
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++) {

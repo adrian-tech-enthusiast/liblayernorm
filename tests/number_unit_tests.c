@@ -11,8 +11,8 @@
 #include <allocator.h>
 #include <test.h>
 #include "../include/layernorm.h"
-#include "../src/layer.h"
 #include "number_unit_tests.h"
+#include "test_layer_norms.h"
 
 /**
  * The number of features. No power of two divides it, so the mean of a row is rounded.
@@ -20,7 +20,8 @@
 #define FEATURES 7
 
 /**
- * The number of rows in a block. The one in the middle is the special one.
+ * The number of rows in a block, for which struct pass_results has room. The one in the middle is
+ * the special one.
  */
 #define ROWS 3
 #define MIDDLE_START FEATURES
@@ -31,54 +32,10 @@
 #define TOLERANCE 4e-15
 
 /**
- * The room for the name of a check.
- */
-#define NAME_SIZE 120
-
-/**
  * The parameters of the LayerNorm.
  */
-static double layer_gain[FEATURES] = {1.0, 2.0, -1.5, 0.5, 1.25, -0.75, 3.0};
-static double layer_shift[FEATURES] = {0.5, -0.5, 0.25, 1.0, -2.0, 0.0, 0.75};
-
-/**
- * The LayerNorm.
- */
-static const struct layer_norm layer_norm = {.features = FEATURES, .most_rows = ROWS, .gain = layer_gain, .shift = layer_shift};
-
-/**
- * What a row gives: its output, and its gradients.
- */
-struct row_results {
-
-  /**
-   * The output.
-   *
-   * @var double output[FEATURES].
-   */
-  double output[FEATURES];
-
-  /**
-   * The gradient of the input.
-   *
-   * @var double d_input[FEATURES].
-   */
-  double d_input[FEATURES];
-
-  /**
-   * The gradient of the gain.
-   *
-   * @var double d_gain[FEATURES].
-   */
-  double d_gain[FEATURES];
-
-  /**
-   * The gradient of the shift.
-   *
-   * @var double d_shift[FEATURES].
-   */
-  double d_shift[FEATURES];
-};
+static const double layer_gain[FEATURES] = {1.0, 2.0, -1.5, 0.5, 1.25, -0.75, 3.0};
+static const double layer_shift[FEATURES] = {0.5, -0.5, 0.25, 1.0, -2.0, 0.0, 0.75};
 
 /**
  * A row, and the gradient of its output.
@@ -89,7 +46,7 @@ static const double d_output[FEATURES] = {0.5, -1.0, 0.25, 2.0, -0.75, 1.0, 0.12
 /**
  * What this row gives, calculated with 113 bits from the formulas of the header.
  */
-static const struct row_results near_results = {
+static const struct pass_results near_results = {
   .output = {0.77921949016753189, -2.4291528411574927, -1.7679954062107983, 1.2284523101370715, -2.5394012878236412, -0.74247000794548246, -4.2759508230155729},
   .d_input = {0.54756687532874171, -1.0960498731583259, -0.18853212511214953, 0.88390362803067202, -0.39798859273910447, -0.41699280524948223, 0.66809289289964835},
   .d_gain = {0.13960974508376592, 0.96457642057874637, 0.3363325677017997, 0.91380924054828605, 0.32364077269418462, 0.98996001059397654, -0.20941461762564889},
@@ -100,21 +57,23 @@ static const struct row_results near_results = {
  * Check that a row gives the same results wherever it stands: only the differences between its
  * values count. Each value is exact also with the distance.
  *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
  * @param double distance
  *   What is added to each value of the row.
  *
  * @return int
  *   How many checks failed.
  */
-static int check_far_row(double distance) {
+static int check_far_row(const struct layer_norm *layer_norm, double distance) {
   double input[FEATURES];
   for (size_t i = 0; i < FEATURES; i++) {
     input[i] = near_row[i] + distance;
   }
-  struct row_results actual;
-  const struct layer_norm_backward_pass pass = {.input = input, .d_output = d_output, .d_input = actual.d_input, .d_gain = actual.d_gain, .d_shift = actual.d_shift};
-  int status = layer_norm_forward(&layer_norm, input, actual.output);
-  status += layer_norm_backward(&layer_norm, &pass);
+  struct pass_results actual;
+  const struct layer_norm_backward_pass pass = make_backward_pass(input, d_output, &actual);
+  int status = layer_norm_forward(layer_norm, input, actual.output);
+  status += layer_norm_backward(layer_norm, &pass);
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "a row at a distance of %g", distance); // The room is enough for each number.
   int failure_count = unit_test_report(name, status == 0, "is taken by both passes");
@@ -131,10 +90,13 @@ static int check_far_row(double distance) {
 /**
  * Check rows of equal values, also of large ones, whose mean is rounded: the output is the shift.
  *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
+ *
  * @return int
  *   How many checks failed.
  */
-static int check_equal_values(void) {
+static int check_equal_values(const struct layer_norm *layer_norm) {
   static const double values[] = {0.0, 0.1, -3.3, 1e15 + 0.3, 1.1e100, -1e149};
   int failure_count = 0;
   for (size_t k = 0; k < sizeof(values) / sizeof(values[0]); k++) {
@@ -143,7 +105,7 @@ static int check_equal_values(void) {
       input[i] = values[k];
     }
     double output[FEATURES];
-    int status = layer_norm_forward(&layer_norm, input, output);
+    int status = layer_norm_forward(layer_norm, input, output);
     char name[NAME_SIZE];
     (void)snprintf(name, sizeof(name), "the output of seven times %g", values[k]); // The room is enough for each number.
     failure_count += unit_test_report(name, status == 0, "is written");
@@ -240,51 +202,19 @@ static int is_all_nan(const double *values, size_t count) {
 }
 
 /**
- * The results of a block of rows.
- */
-struct block_results {
-
-  /**
-   * The output.
-   *
-   * @var double output[ROWS * FEATURES].
-   */
-  double output[ROWS * FEATURES];
-
-  /**
-   * The gradient of the input.
-   *
-   * @var double d_input[ROWS * FEATURES].
-   */
-  double d_input[ROWS * FEATURES];
-
-  /**
-   * The gradient of the gain.
-   *
-   * @var double d_gain[FEATURES].
-   */
-  double d_gain[FEATURES];
-
-  /**
-   * The gradient of the shift.
-   *
-   * @var double d_shift[FEATURES].
-   */
-  double d_shift[FEATURES];
-};
-
-/**
  * Run both passes over a block of three rows: near_row, a special row, and near_row again.
  *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
  * @param const double *special_values
  *   The values of the row in the middle.
- * @param struct block_results *results
+ * @param struct pass_results *results
  *   Receives the results.
  *
  * @return int
  *   0 when both passes took the block; otherwise another number.
  */
-static int run_block(const double *special_values, struct block_results *results) {
+static int run_block(const struct layer_norm *layer_norm, const double *special_values, struct pass_results *results) {
   double input[ROWS * FEATURES];
   double rows_d_output[ROWS * FEATURES];
   for (size_t i = 0; i < FEATURES; i++) {
@@ -295,9 +225,9 @@ static int run_block(const double *special_values, struct block_results *results
     rows_d_output[MIDDLE_START + i] = d_output[i];
     rows_d_output[(2 * FEATURES) + i] = d_output[i];
   }
-  const struct layer_norm_backward_pass pass = {.input = input, .d_output = rows_d_output, .d_input = results->d_input, .d_gain = results->d_gain, .d_shift = results->d_shift};
-  int status = layer_norm_forward_rows(&layer_norm, input, results->output, ROWS);
-  return status + layer_norm_backward_rows(&layer_norm, &pass, ROWS);
+  const struct layer_norm_backward_pass pass = make_backward_pass(input, rows_d_output, results);
+  int status = layer_norm_forward_rows(layer_norm, input, results->output, ROWS);
+  return status + layer_norm_backward_rows(layer_norm, &pass, ROWS);
 }
 
 /**
@@ -327,13 +257,13 @@ static int check_row_beside(const char *special_name, const char *what, const do
  *
  * @param const char *special_name
  *   What is special in the row between them.
- * @param const struct block_results *results
+ * @param const struct pass_results *results
  *   The results of the block.
  *
  * @return int
  *   How many checks failed.
  */
-static int check_rows_beside(const char *special_name, const struct block_results *results) {
+static int check_rows_beside(const char *special_name, const struct pass_results *results) {
   static const double expected_d_shift[FEATURES] = {1.5, -3.0, 0.75, 6.0, -2.25, 3.0, 0.375};
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "%s: the gradient of the shift", special_name); // The room is enough for each name.
@@ -347,15 +277,17 @@ static int check_rows_beside(const char *special_name, const struct block_result
 /**
  * Check that a special row in the middle of a block gives NaN, and changes no row beside it.
  *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
  * @param const struct special_row *test
  *   The row.
  *
  * @return int
  *   How many checks failed.
  */
-static int check_special_row(const struct special_row *test) {
-  struct block_results results;
-  int status = run_block(test->values, &results);
+static int check_special_row(const struct layer_norm *layer_norm, const struct special_row *test) {
+  struct pass_results results;
+  int status = run_block(layer_norm, test->values, &results);
   int failure_count = unit_test_report(test->name, status == 0, "is taken by both passes");
   int is_output_nan = is_all_nan(&results.output[MIDDLE_START], FEATURES);
   failure_count += unit_test_report(test->name, is_output_nan != 0, "gives NaN for the output of its row");
@@ -370,10 +302,13 @@ static int check_special_row(const struct special_row *test) {
  * Check that the largest values for which the header promises a finite variance have one: half
  * of the row is on each side.
  *
+ * @param const struct layer_norm *layer_norm
+ *   The LayerNorm.
+ *
  * @return int
  *   How many checks failed.
  */
-static int check_largest_values(void) {
+static int check_largest_values(const struct layer_norm *layer_norm) {
   static const double input[FEATURES] = {1e149, -1e149, 1e149, -1e149, 1e149, -1e149, 0.0};
 
   // The mean is 0, and the variance 6/7 * 1e298. Each result is +-sqrt(7/6) with the gain, and the shift.
@@ -385,23 +320,28 @@ static int check_largest_values(void) {
     expected[i] = (layer_gain[i] * normalized) + layer_shift[i];
   }
   double output[FEATURES];
-  int status = layer_norm_forward(&layer_norm, input, output);
+  int status = layer_norm_forward(layer_norm, input, output);
   int failure_count = unit_test_report("values of 1e149", status == 0, "are taken");
   return failure_count + unit_test_array("the output of values of 1e149", output, expected, FEATURES, TOLERANCE);
 }
 
 /** {@inheritdoc} */
 int run_number_unit_tests(void) {
+  struct layer_norm *layer_norm = create_test_layer_norm(FEATURES, layer_gain, layer_shift);
+  if (layer_norm == NULL) {
+    return EXIT_FAILURE;
+  }
   static const double distances[] = {0.0, 1024.0, -1048576.0, 1073741824.0, 1099511627776.0};
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(distances) / sizeof(distances[0]); i++) {
-    failure_count += check_far_row(distances[i]);
+    failure_count += check_far_row(layer_norm, distances[i]);
   }
-  failure_count += check_equal_values();
+  failure_count += check_equal_values(layer_norm);
   failure_count += check_long_row();
   for (size_t i = 0; i < sizeof(special_rows) / sizeof(special_rows[0]); i++) {
-    failure_count += check_special_row(&special_rows[i]);
+    failure_count += check_special_row(layer_norm, &special_rows[i]);
   }
-  failure_count += check_largest_values();
+  failure_count += check_largest_values(layer_norm);
+  layer_norm_destroy(layer_norm);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

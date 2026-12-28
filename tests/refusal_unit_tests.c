@@ -13,6 +13,7 @@
 #include "../include/layernorm.h"
 #include "../src/layer.h"
 #include "refusal_unit_tests.h"
+#include "test_layer_norms.h"
 
 /**
  * The number of features, and the largest number of rows here.
@@ -22,14 +23,9 @@
 
 /**
  * The rows for which the arrays have values: one more than the LayerNorm takes. So a pass that
- * should be refused for its rows has no other reason.
+ * should be refused for its rows has no other reason. struct pass_results has room for them.
  */
 #define ARRAY_ROWS 3
-
-/**
- * The room for the name of a check.
- */
-#define NAME_SIZE 120
 
 /**
  * The parameters of the LayerNorm.
@@ -114,62 +110,19 @@ static int check_forward_passes(void) {
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(refused_forward_passes) / sizeof(refused_forward_passes[0]); i++) {
     const struct refused_pass *test = &refused_forward_passes[i];
-    double output[ARRAY_ROWS * FEATURES];
-    unit_test_mark_values(output, ARRAY_ROWS * FEATURES, sizeof(double));
-    double *place = (test->has_place != 0) ? output : NULL;
+    struct pass_results results;
+    mark_results(&results);
+    double *place = (test->has_place != 0) ? results.output : NULL;
     int status = layer_norm_forward_rows(test->layer_norm, test->input, place, test->rows);
-    size_t change_count = unit_test_count_changes(output, ARRAY_ROWS * FEATURES, sizeof(double));
+    size_t change_count = count_changed_results(&results);
     failure_count += unit_test_report("layer_norm_forward_rows() refuses", status == 1 && change_count == 0, test->reason);
     if (test->rows == 1) {
       status = layer_norm_forward(test->layer_norm, test->input, place);
-      change_count = unit_test_count_changes(output, ARRAY_ROWS * FEATURES, sizeof(double));
+      change_count = count_changed_results(&results);
       failure_count += unit_test_report("layer_norm_forward() refuses", status == 1 && change_count == 0, test->reason);
     }
   }
   return failure_count;
-}
-
-/**
- * The places of the gradients, with the size for ARRAY_ROWS rows.
- */
-struct gradient_places {
-
-  /**
-   * The gradient of the input.
-   *
-   * @var double d_input[ARRAY_ROWS * FEATURES].
-   */
-  double d_input[ARRAY_ROWS * FEATURES];
-
-  /**
-   * The gradient of the gain.
-   *
-   * @var double d_gain[FEATURES].
-   */
-  double d_gain[FEATURES];
-
-  /**
-   * The gradient of the shift.
-   *
-   * @var double d_shift[FEATURES].
-   */
-  double d_shift[FEATURES];
-};
-
-/**
- * Mark the places of the gradients, and give a pass that has everything.
- *
- * @param struct gradient_places *places
- *   The places.
- *
- * @return struct layer_norm_backward_pass
- *   The pass.
- */
-static struct layer_norm_backward_pass start_pass(struct gradient_places *places) {
-  unit_test_mark_values(places->d_input, ARRAY_ROWS * FEATURES, sizeof(double));
-  unit_test_mark_values(places->d_gain, FEATURES, sizeof(double));
-  unit_test_mark_values(places->d_shift, FEATURES, sizeof(double));
-  return (struct layer_norm_backward_pass){.input = rows_input, .d_output = rows_d_output, .d_input = places->d_input, .d_gain = places->d_gain, .d_shift = places->d_shift};
 }
 
 /**
@@ -181,18 +134,16 @@ static struct layer_norm_backward_pass start_pass(struct gradient_places *places
  *   The LayerNorm.
  * @param const struct layer_norm_backward_pass *pass
  *   The pass.
- * @param const struct gradient_places *places
- *   The places of the gradients.
+ * @param const struct pass_results *results
+ *   The marked results, where the pass would write.
  *
  * @return int
  *   How many checks failed.
  */
-static int check_refused_pass(const char *reason, const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, const struct gradient_places *places) {
+static int check_refused_pass(const char *reason, const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, const struct pass_results *results) {
   int status = layer_norm_backward(layer_norm, pass);
   int status_of_rows = layer_norm_backward_rows(layer_norm, pass, MOST_ROWS);
-  size_t change_count = unit_test_count_changes(places->d_input, ARRAY_ROWS * FEATURES, sizeof(double));
-  change_count += unit_test_count_changes(places->d_gain, FEATURES, sizeof(double));
-  change_count += unit_test_count_changes(places->d_shift, FEATURES, sizeof(double));
+  size_t change_count = count_changed_results(results);
   int failure_count = unit_test_report("layer_norm_backward() refuses", status == 1 && change_count == 0, reason);
   return failure_count + unit_test_report("layer_norm_backward_rows() refuses", status_of_rows == 1 && change_count == 0, reason);
 }
@@ -204,21 +155,23 @@ static int check_refused_pass(const char *reason, const struct layer_norm *layer
  *   How many checks failed.
  */
 static int check_incomplete_passes(void) {
-  struct gradient_places places;
-  struct layer_norm_backward_pass pass = start_pass(&places);
-  int failure_count = check_refused_pass("no LayerNorm", NULL, &pass, &places);
-  failure_count += check_refused_pass("no arrays", &small_layer_norm, NULL, &places);
+  struct pass_results results;
+  mark_results(&results);
+  const struct layer_norm_backward_pass whole_pass = make_backward_pass(rows_input, rows_d_output, &results);
+  struct layer_norm_backward_pass pass = whole_pass;
+  int failure_count = check_refused_pass("no LayerNorm", NULL, &pass, &results);
+  failure_count += check_refused_pass("no arrays", &small_layer_norm, NULL, &results);
   pass.input = NULL;
-  failure_count += check_refused_pass("no input", &small_layer_norm, &pass, &places);
-  pass = start_pass(&places);
+  failure_count += check_refused_pass("no input", &small_layer_norm, &pass, &results);
+  pass = whole_pass;
   pass.d_output = NULL;
-  failure_count += check_refused_pass("no gradient of the output", &small_layer_norm, &pass, &places);
-  pass = start_pass(&places);
+  failure_count += check_refused_pass("no gradient of the output", &small_layer_norm, &pass, &results);
+  pass = whole_pass;
   pass.d_gain = NULL;
-  failure_count += check_refused_pass("no place for the gradient of the gain", &small_layer_norm, &pass, &places);
-  pass = start_pass(&places);
+  failure_count += check_refused_pass("no place for the gradient of the gain", &small_layer_norm, &pass, &results);
+  pass = whole_pass;
   pass.d_shift = NULL;
-  return failure_count + check_refused_pass("no place for the gradient of the shift", &small_layer_norm, &pass, &places);
+  return failure_count + check_refused_pass("no place for the gradient of the shift", &small_layer_norm, &pass, &results);
 }
 
 /**
@@ -229,12 +182,13 @@ static int check_incomplete_passes(void) {
  */
 static int check_backward_rows(void) {
   static const int refused_rows[] = {0, -1, INT_MIN, MOST_ROWS + 1, INT_MAX};
-  struct gradient_places places;
-  struct layer_norm_backward_pass pass = start_pass(&places);
+  struct pass_results results;
+  mark_results(&results);
+  const struct layer_norm_backward_pass pass = make_backward_pass(rows_input, rows_d_output, &results);
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(refused_rows) / sizeof(refused_rows[0]); i++) {
     int status = layer_norm_backward_rows(&small_layer_norm, &pass, refused_rows[i]);
-    size_t change_count = unit_test_count_changes(places.d_shift, FEATURES, sizeof(double));
+    size_t change_count = unit_test_count_changes(results.d_shift, FEATURES, sizeof(double));
     char reason[NAME_SIZE];
     (void)snprintf(reason, sizeof(reason), "%d rows", refused_rows[i]); // The room is enough for each number.
     failure_count += unit_test_report("layer_norm_backward_rows() refuses", status == 1 && change_count == 0, reason);
@@ -251,16 +205,16 @@ static int check_backward_rows(void) {
  *   How many checks failed.
  */
 static int check_skipped_gradient(void) {
-  struct gradient_places all;
-  struct gradient_places places;
-  struct layer_norm_backward_pass pass = start_pass(&all);
+  struct pass_results all;
+  struct pass_results results;
+  struct layer_norm_backward_pass pass = make_backward_pass(rows_input, rows_d_output, &all);
   int status = layer_norm_backward(&small_layer_norm, &pass);
-  pass = start_pass(&places);
+  pass = make_backward_pass(rows_input, rows_d_output, &results);
   pass.d_input = NULL;
   int status_without = layer_norm_backward(&small_layer_norm, &pass);
   int failure_count = unit_test_report("layer_norm_backward()", status == 0 && status_without == 0, "takes no place for the gradient of the input");
-  failure_count += unit_test_array("the gradient of the gain beside a skipped one", places.d_gain, all.d_gain, FEATURES, 0.0);
-  return failure_count + unit_test_array("the gradient of the shift beside a skipped one", places.d_shift, all.d_shift, FEATURES, 0.0);
+  failure_count += unit_test_array("the gradient of the gain beside a skipped one", results.d_gain, all.d_gain, FEATURES, 0.0);
+  return failure_count + unit_test_array("the gradient of the shift beside a skipped one", results.d_shift, all.d_shift, FEATURES, 0.0);
 }
 
 /**

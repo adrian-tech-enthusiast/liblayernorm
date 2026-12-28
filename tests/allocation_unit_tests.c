@@ -9,6 +9,7 @@
 #include <test.h>
 #include "../include/layernorm.h"
 #include "allocation_unit_tests.h"
+#include "test_layer_norms.h"
 
 /**
  * How often a new LayerNorm asks for memory: for itself, for its gain and for its shift.
@@ -60,16 +61,14 @@ static enum allocator_job_result run_passes(void *context) {
   }
   static const double input[] = {1.0, 2.0};
   static const double d_output[] = {1.0, 0.0};
-  double output[2];
-  double d_input[2];
-  double d_gain[2];
-  double d_shift[2];
-  const struct layer_norm_backward_pass pass = {.input = input, .d_output = d_output, .d_input = d_input, .d_gain = d_gain, .d_shift = d_shift};
-  int status = layer_norm_forward(layer_norm, input, output);
-  status += layer_norm_forward_rows(layer_norm, input, output, 1);
+  struct pass_results results;
+  const struct layer_norm_backward_pass pass = make_backward_pass(input, d_output, &results);
+  int status = layer_norm_forward(layer_norm, input, results.output);
+  status += layer_norm_forward_rows(layer_norm, input, results.output, 1);
   status += layer_norm_backward(layer_norm, &pass);
   status += layer_norm_backward_rows(layer_norm, &pass, 1);
   layer_norm_destroy(layer_norm);
+  const double *output = results.output;
   int is_output_right = output[0] == -output[1] && output[1] > 0.9999 && output[1] < 1.0;
   return (status == 0 && is_output_right != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }

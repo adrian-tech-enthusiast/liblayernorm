@@ -26,7 +26,7 @@
 #define TOLERANCE 1e-12
 
 /**
- * The number of features and of rows.
+ * The number of features and of rows. struct pass_results has room for them.
  */
 #define FEATURES 4
 #define ROWS 3
@@ -36,11 +36,6 @@
  * so large, so a pass that adds to it is seen.
  */
 #define OLD_VALUE 99.0
-
-/**
- * The room for the name of a check.
- */
-#define NAME_SIZE 80
 
 /**
  * The gain and the shift.
@@ -66,50 +61,16 @@ static const double centered_gradients[ROWS * FEATURES] = {-0.25, -0.25, 0.75, -
 static const double mean_products[ROWS] = {0.125, -0.75, 0.0};
 
 /**
- * The results of the rows.
- */
-struct results {
-
-  /**
-   * The output.
-   *
-   * @var double output[ROWS * FEATURES].
-   */
-  double output[ROWS * FEATURES];
-
-  /**
-   * The gradient of the input.
-   *
-   * @var double d_input[ROWS * FEATURES].
-   */
-  double d_input[ROWS * FEATURES];
-
-  /**
-   * The gradient of the gain.
-   *
-   * @var double d_gain[FEATURES].
-   */
-  double d_gain[FEATURES];
-
-  /**
-   * The gradient of the shift.
-   *
-   * @var double d_shift[FEATURES].
-   */
-  double d_shift[FEATURES];
-};
-
-/**
  * Put the numbers into the formulas at the top of this file.
  *
  * @param size_t rows
  *   The number of rows.
  *
- * @return struct results
+ * @return struct pass_results
  *   The right results.
  */
-static struct results expect_results(size_t rows) {
-  struct results expected = {.output = {0.0}};
+static struct pass_results expect_results(size_t rows) {
+  struct pass_results expected = {.output = {0.0}};
   for (size_t t = 0; t < rows; t++) {
     double r = 1.0 / sqrt(variances[t] + LAYER_NORM_EPSILON);
     for (size_t i = 0; i < FEATURES; i++) {
@@ -127,15 +88,15 @@ static struct results expect_results(size_t rows) {
 /**
  * Write OLD_VALUE to every place of the results.
  *
- * @param struct results *results
+ * @param struct pass_results *results
  *   The results.
  */
-static void fill_results(struct results *results) {
-  for (size_t i = 0; i < ROWS * FEATURES; i++) {
+static void fill_results(struct pass_results *results) {
+  for (size_t i = 0; i < RESULT_VALUES; i++) {
     results->output[i] = OLD_VALUE;
     results->d_input[i] = OLD_VALUE;
   }
-  for (size_t i = 0; i < FEATURES; i++) {
+  for (size_t i = 0; i < RESULT_FEATURES; i++) {
     results->d_gain[i] = OLD_VALUE;
     results->d_shift[i] = OLD_VALUE;
   }
@@ -146,14 +107,14 @@ static void fill_results(struct results *results) {
  *
  * @param size_t rows
  *   The number of rows.
- * @param const struct results *actual
+ * @param const struct pass_results *actual
  *   The results of both passes.
  *
  * @return int
  *   How many checks failed.
  */
-static int compare_results(size_t rows, const struct results *actual) {
-  struct results expected = expect_results(rows);
+static int compare_results(size_t rows, const struct pass_results *actual) {
+  struct pass_results expected = expect_results(rows);
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "the output, for a block of %zu", rows); // The room is enough for each number.
   int failure_count = unit_test_array(name, actual->output, expected.output, rows * FEATURES, TOLERANCE);
@@ -177,9 +138,9 @@ static int compare_results(size_t rows, const struct results *actual) {
  *   How many checks failed.
  */
 static int check_passes(const struct layer_norm *layer_norm, int rows) {
-  struct results actual;
+  struct pass_results actual;
   fill_results(&actual);
-  const struct layer_norm_backward_pass pass = {.input = input, .d_output = d_output, .d_input = actual.d_input, .d_gain = actual.d_gain, .d_shift = actual.d_shift};
+  const struct layer_norm_backward_pass pass = make_backward_pass(input, d_output, &actual);
   int forward_status = (rows == 1) ? layer_norm_forward(layer_norm, input, actual.output) : layer_norm_forward_rows(layer_norm, input, actual.output, rows);
   int backward_status = (rows == 1) ? layer_norm_backward(layer_norm, &pass) : layer_norm_backward_rows(layer_norm, &pass, rows);
   char name[NAME_SIZE];
