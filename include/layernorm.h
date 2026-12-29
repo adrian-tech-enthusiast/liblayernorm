@@ -234,7 +234,8 @@ struct layer_norm_backward_pass {
  *
  * Formula: d_shift_i = d_output_i
  * Formula: d_gain_i = d_output_i * x_hat_i
- * Formula: d_input_i = (dx_hat_i - mean(dx_hat) - x_hat_i * mean(dx_hat * x_hat)) / sqrt(variance + eps)
+ * Formula: d_input_i = (dx_hat_i - mean(dx_hat) - x_hat_i * mean(dx_hat * x_hat)) / sqrt(variance +
+ * eps)
  *
  * The paper doesn't write these down. They follow from the forward pass by the
  * chain rule.

@@ -312,7 +312,8 @@ static int check_special_row(const struct layer_norm *layer_norm, const struct s
 static int check_largest_values(const struct layer_norm *layer_norm) {
   static const double input[FEATURES] = {1e149, -1e149, 1e149, -1e149, 1e149, -1e149, 0.0};
 
-  // The mean is 0, and the variance 6/7 * 1e298. Each result is +-sqrt(7/6) with the gain, and the shift.
+  // The mean is 0, and the variance 6/7 * 1e298. Each result is +-sqrt(7/6) with the gain, and the
+  // shift.
   double reciprocal = sqrt(7.0 / 6.0);
   double expected[FEATURES];
   for (size_t i = 0; i < FEATURES; i++) {
