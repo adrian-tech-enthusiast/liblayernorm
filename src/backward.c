@@ -184,7 +184,8 @@ static struct gradient_means find_gradient_means(const struct backward_row *row)
  * Write the gradient of the input for one row: the chain rule through the normalization. The
  * mean and the variance couple each feature of the row to each other one.
  *
- * Formula: d_input_i = reciprocal_deviation * (dx_hat_i - mean(dx_hat) - x_hat_i * mean(dx_hat * x_hat))
+ * Formula: d_input_i = reciprocal_deviation * (dx_hat_i - mean(dx_hat) - x_hat_i * mean(dx_hat *
+ * x_hat))
  *
  * @param const struct backward_row *row
  *   The row.
