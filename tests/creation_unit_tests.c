@@ -5,7 +5,6 @@
 
 #include <limits.h>
 #include <stddef.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <test.h>
@@ -13,11 +12,6 @@
 #include "../src/layer.h"
 #include "creation_unit_tests.h"
 #include "test_layer_norms.h"
-
-/**
- * The room for the name of a check.
- */
-#define NAME_SIZE 80
 
 /**
  * Check that a LayerNorm needs a feature, and that nothing happens to one that isn't there.
@@ -39,16 +33,66 @@ static int check_refused_features(void) {
 }
 
 /**
- * Check a new LayerNorm: its features, a gain of 1, a shift of 0, and for how many rows a
- * size_t can hold the size of their values.
- *
- * @param int features
- *   The number of features, at most 5.
+ * A number of features, and for how many rows a size_t of 64 bits can hold the size.
+ */
+struct row_limit {
+
+  /**
+   * The number of features.
+   *
+   * @var size_t features.
+   */
+  size_t features;
+
+  /**
+   * The largest number of rows.
+   *
+   * @var size_t most_rows.
+   */
+  size_t most_rows;
+};
+
+/**
+ * Check the largest number of rows for numbers of features that a program can have, and for
+ * larger ones, where it goes down to a single row and to none.
  *
  * @return int
  *   How many checks failed.
  */
-static int check_new_layer_norm(int features) {
+static int check_row_limits(void) {
+  // A size_t can hold the size of 2,305,843,009,213,693,951 doubles.
+  static const struct row_limit limits[] = {
+    {1, 2305843009213693951},
+    {3, 768614336404564650},
+    {INT_MAX, 1073741824},
+    {1152921504606846975, 2},
+    {1152921504606846976, 1},
+    {2305843009213693951, 1},
+    {2305843009213693952, 0},
+  };
+  int failure_count = 0;
+  for (size_t i = 0; i < sizeof(limits) / sizeof(limits[0]); i++) {
+    size_t most_rows = layer_norm_internal_find_most_rows(limits[i].features);
+    char name[NAME_SIZE];
+    (void)snprintf(name, sizeof(name), "features: %zu, rows: %zu", limits[i].features, limits[i].most_rows); // The room is enough for each number.
+    failure_count += unit_test_report("the largest number of rows", most_rows == limits[i].most_rows, name);
+  }
+  return failure_count;
+}
+
+/**
+ * Check a new LayerNorm: its features, a gain of 1, a shift of 0, and its largest number of
+ * rows.
+ *
+ * @param int features
+ *   The number of features, at most 5.
+ * @param size_t most_rows
+ *   The largest number of rows for them.
+ *
+ * @return int
+ *   How many checks failed.
+ */
+static int check_new_layer_norm(int features, size_t most_rows) {
   struct layer_norm *layer_norm = create_plain_layer_norm(features);
   if (layer_norm == NULL) {
     return 1;
@@ -58,7 +102,6 @@ static int check_new_layer_norm(int features) {
   int given_features = layer_norm_features(layer_norm);
   const double *gain = layer_norm_gain(layer_norm);
   const double *shift = layer_norm_shift(layer_norm);
-  size_t most_rows = SIZE_MAX / sizeof(double) / (size_t)features;
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "a new LayerNorm with %d features", features); // The room is enough for each number.
   int failure_count = unit_test_report(name, given_features == features, "gives their number");
@@ -104,8 +147,9 @@ static int check_const_layer_norm(void) {
 /** {@inheritdoc} */
 int run_creation_unit_tests(void) {
   int failure_count = check_refused_features();
-  failure_count += check_new_layer_norm(1);
-  failure_count += check_new_layer_norm(5);
+  failure_count += check_row_limits();
+  failure_count += check_new_layer_norm(1, 2305843009213693951);
+  failure_count += check_new_layer_norm(5, 461168601842738790);
   failure_count += check_const_layer_norm();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

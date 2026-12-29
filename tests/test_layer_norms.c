@@ -1,12 +1,30 @@
 /**
  * @file test_layer_norms.c
- * @brief LayerNorms for the tests.
+ * @brief LayerNorms for the tests, and room for what the passes give.
  */
 
 #include <stddef.h>
 #include <string.h>
 #include <test.h>
 #include "test_layer_norms.h"
+
+/** {@inheritdoc} */
+struct layer_norm_backward_pass make_backward_pass(const double *input, const double *d_output, struct pass_results *results) {
+  double *d_input = results->d_input;
+  double *d_gain = results->d_gain;
+  double *d_shift = results->d_shift;
+  return (struct layer_norm_backward_pass){.input = input, .d_output = d_output, .d_input = d_input, .d_gain = d_gain, .d_shift = d_shift};
+}
+
+/** {@inheritdoc} */
+void mark_results(struct pass_results *results) {
+  unit_test_mark_values(results, sizeof(*results) / sizeof(double), sizeof(double));
+}
+
+/** {@inheritdoc} */
+size_t count_changed_results(const struct pass_results *results) {
+  return unit_test_count_changes(results, sizeof(*results) / sizeof(double), sizeof(double));
+}
 
 /** {@inheritdoc} */
 struct layer_norm* create_plain_layer_norm(int features) {

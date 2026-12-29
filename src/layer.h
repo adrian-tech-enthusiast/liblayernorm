@@ -24,7 +24,7 @@ struct layer_norm {
   int features;
 
   /**
-   * The largest number of rows for one pass: a size_t can hold the size of their values.
+   * The largest number of rows for one pass, from layer_norm_internal_find_most_rows().
    *
    * @var size_t most_rows.
    */
@@ -44,6 +44,19 @@ struct layer_norm {
    */
   double *shift;
 };
+
+/**
+ * Find the largest number of rows whose values have a size that a size_t can hold.
+ *
+ * Formula: rows * features * sizeof(double) <= SIZE_MAX
+ *
+ * @param size_t features
+ *   The number of features in a row, at least 1.
+ *
+ * @return size_t
+ *   The number of rows; 0 when the values of one row are too many already.
+ */
+size_t layer_norm_internal_find_most_rows(size_t features);
 
 /**
  * Tell whether a pass can have this number of rows.

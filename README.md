@@ -147,6 +147,13 @@ them from the output of another one:
 /**
  * Do one round with four rows.
  *
+ * @param struct layer_norm *layer_norm
+ *   The LayerNorm that learns.
+ * @param const double *input
+ *   The input, four rows of three values.
+ * @param const double *target
+ *   The output that it should give for them.
+ *
  * @return int
  *   0 on success; 1 when the LayerNorm refuses a pass.
  */
@@ -265,8 +272,8 @@ A row with NaN or an infinity in it, or with values so large that their variance
 gives NaN for its whole output, and for the gradients of its input and of the gain. Values between
 -1e149 and 1e149 are never too large.
 
-`LAYER_NORM_EPSILON` is `1e-5`, the value the common implementations use by default. It is added to
-the variance, and keeps the divisor away from zero.
+`LAYER_NORM_EPSILON` is `1e-5`, the default of PyTorch. It is added to the variance, and keeps the
+divisor away from zero. The value is compiled into the library, so a program can't change it.
 
 ## How it is built
 
@@ -306,8 +313,8 @@ These calls compile as before, or with the new struct, and answer otherwise:
 
 | Call | Version 2 | Version 3 |
 |---|---|---|
-| any pass | rounded the mean, and lost digits for a row far from 0: values around 1e9 with differences of 3 had an error of 2e-6 | has an error below 1e-14 there |
-| a row of many equal values, such as 1000 times `1e12 + 0.1` | could give any number between -1 and 1 before the gain | gives 0 before the gain, so the output is the shift |
+| any pass | rounded the mean, and lost digits for a row far from 0: values around 1e9 with differences of 3 had an error of 2e-6 | has an error below 1e-14 there for rows of up to 128 features, and below 1e-12 for 16,384 |
+| a row of many equal values, such as 1000 times `1e12 + 0.1` | could give any number between -1 and 1 before the gain | gives 0 before the gain for up to 90 million values, so the output is the shift |
 | a row whose variance isn't finite, such as one with `1e200` and `-1e200` | gave 0 before the gain, and gradients of 0 | gives NaN |
 | a pass that writes an array which shares memory with another one | returned 0, mostly with wrong numbers | returns 1, and writes nothing. The output of the forward pass can still be the input's own array |
 | `layer_norm_backward()` without a place for `d_input` | returned 1 | skips this gradient |
