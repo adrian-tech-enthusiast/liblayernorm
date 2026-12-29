@@ -64,12 +64,12 @@ uses liblayernorm doesn't need it:
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/liblayernorm/releases). These commands
-install version 3.0.3:
+install version 3.0.4:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v3.0.3
+   VERSION=v3.0.4
    sudo curl -fL https://github.com/adrian-tech-enthusiast/liblayernorm/releases/download/$VERSION/liblayernorm.so -o /usr/local/lib/liblayernorm.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/liblayernorm/$VERSION/include/layernorm.h -o /usr/local/include/layernorm.h
    ```
