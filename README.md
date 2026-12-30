@@ -67,12 +67,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/liblayernorm/releases). These commands
-install version 3.0.5:
+install version 3.1.0:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v3.0.5
+   VERSION=v3.1.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/liblayernorm/releases/download/$VERSION/liblayernorm.so -o /usr/local/lib/liblayernorm.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/liblayernorm/$VERSION/include/layernorm.h -o /usr/local/include/layernorm.h
    ```
