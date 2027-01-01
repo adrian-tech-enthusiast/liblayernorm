@@ -2,6 +2,42 @@
 
 What a program has to change for each new major version of liblayernorm, with the newest first.
 
+## From version 3 to version 4
+
+The compiler reports each call that has to change, apart from the ones in the next table. The
+outputs and the gradients have the same bits as before.
+
+| Version 3 | Version 4 |
+|---|---|
+| `layer_norm = layer_norm_create(features);`, and the look at `NULL` | `status = layer_norm_create(features, &layer_norm);` |
+| `layer_norm_destroy(layer_norm);` | `layer_norm_destroy(&layer_norm);`, which sets `layer_norm` to `NULL` |
+| `layer_norm_forward(layer_norm, input, output)` | `layer_norm_forward(layer_norm, &pass)`, with `struct layer_norm_forward_pass pass = {.input = input, .output = output, .row_count = 1};` |
+| `layer_norm_forward_rows(layer_norm, input, output, rows)` | the same, with `.row_count = rows` |
+| `layer_norm_backward_rows(layer_norm, &pass, rows)` | `layer_norm_backward(layer_norm, &pass)`, with `.row_count = rows` in the pass |
+| `.d_gain` and `.d_shift` in the pass | nothing: the LayerNorm has both arrays itself, and the list of its parameters gives them |
+| `layer_norm_gain(layer_norm)` and `layer_norm_shift(layer_norm)`, to change them | the block `gain` and the block `shift` of `layer_norm_list_parameters(layer_norm, blocks, 2)`. The two functions give a `const double *` now |
+| loops that set the gain to 1 and the shift to 0 again | `layer_norm_reset(layer_norm)` |
+| `-llayernorm -lallocator -lm` | `-llayernorm -lparameter -lallocator -lm` |
+
+**Look at these yourself,** because the compiler says nothing:
+
+| Call | Version 3 | Version 4 |
+|---|---|---|
+| `layer_norm_backward(layer_norm, &pass)` for a single row | had no number of rows | needs `.row_count = 1`; without it, the status is `LAYER_NORM_BAD_ARGUMENT` |
+| a forward pass whose output is the array of the input | was done, and the backward pass got a wrong input without a word | gives `LAYER_NORM_BAD_ARGUMENT`. Give the output an array of its own |
+| a comparison of an answer with 1 | found each refusal | finds only `LAYER_NORM_BAD_ARGUMENT`. Compare with `LAYER_NORM_OK` |
+| two threads that train one LayerNorm | worked, each with gradients of its own | mix their gradients, which stand in the LayerNorm now. Give each thread a LayerNorm |
+
+`-Wmissing-field-initializers`, which is part of `-Wextra`, doesn't report a pass without its
+`.row_count` either, because its fields have names. The first call does, with its status.
+
+Build your program again, also when it calls nothing that has changed: it asks for the file
+`liblayernorm.so.4` then, and one that was built with version 4 never starts with another main
+version.
+
+Version 4 needs version 4 of [liballocator](https://github.com/adrian-tech-enthusiast/liballocator)
+and version 1 of [libparameter](https://github.com/adrian-tech-enthusiast/libparameter).
+
 ## From version 2 to version 3
 
 The compiler reports each use of a field that is gone, and each call with other arguments.

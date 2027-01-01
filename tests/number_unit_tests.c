@@ -21,6 +21,7 @@
 
 #include <float.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,7 +74,7 @@ static const struct pass_results near_results = {
  * Check that a row gives the same results wherever it stands: only the differences between its
  * values count. Each value is exact also with the distance.
  *
- * @param const struct layer_norm *layer_norm
+ * @param struct layer_norm *layer_norm
  *   The LayerNorm.
  * @param double distance
  *   What is added to each value of the row.
@@ -81,18 +82,17 @@ static const struct pass_results near_results = {
  * @return int
  *   How many checks failed.
  */
-static int check_far_row(const struct layer_norm *layer_norm, double distance) {
+static int check_far_row(struct layer_norm *layer_norm, double distance) {
   double input[FEATURES];
   for (size_t i = 0; i < FEATURES; i++) {
     input[i] = near_row[i] + distance;
   }
+  const struct test_rows rows = {.input = input, .d_output = d_output, .row_count = 1};
   struct pass_results actual;
-  const struct layer_norm_backward_pass pass = make_backward_pass(input, d_output, &actual);
-  int status = layer_norm_forward(layer_norm, input, actual.output);
-  status += layer_norm_backward(layer_norm, &pass);
+  bool are_taken = run_both_passes(layer_norm, &rows, &actual);
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "a row at a distance of %g", distance); // The room is enough for each number.
-  int failure_count = unit_test_report(name, status == 0, "is taken by both passes");
+  int failure_count = unit_test_report(name, are_taken, "is taken by both passes");
   (void)snprintf(name, sizeof(name), "the output of a row at a distance of %g", distance); // The room is enough for each number.
   failure_count += unit_test_array(name, actual.output, near_results.output, FEATURES, TOLERANCE);
   (void)snprintf(name, sizeof(name), "the gradient of the input of a row at a distance of %g", distance); // The room is enough for each number.
@@ -104,28 +104,39 @@ static int check_far_row(const struct layer_norm *layer_norm, double distance) {
 }
 
 /**
- * Check rows of equal values, also of large ones, whose mean is rounded: the output is the shift.
+ * Check rows of equal values, also of large ones, whose mean is rounded:
+ * the output is the shift, and the gradients are those of a row of zeros.
  *
- * @param const struct layer_norm *layer_norm
+ * @param struct layer_norm *layer_norm
  *   The LayerNorm.
  *
  * @return int
  *   How many checks failed.
  */
-static int check_equal_values(const struct layer_norm *layer_norm) {
+static int check_equal_values(struct layer_norm *layer_norm) {
   static const double values[] = {0.0, 0.1, -3.3, 1e15 + 0.3, 1.1e100, -1e149};
+  static const double zeros[FEATURES] = {0.0};
+  struct pass_results row_of_zeros = {.output = {0.0}};
   int failure_count = 0;
   for (size_t k = 0; k < sizeof(values) / sizeof(values[0]); k++) {
     double input[FEATURES];
     for (size_t i = 0; i < FEATURES; i++) {
       input[i] = values[k];
     }
-    double output[FEATURES];
-    int status = layer_norm_forward(layer_norm, input, output);
+    const struct test_rows rows = {.input = input, .d_output = d_output, .row_count = 1};
+    struct pass_results results = {.output = {0.0}};
+    bool are_taken = run_both_passes(layer_norm, &rows, &results);
+    if (k == 0) {
+      row_of_zeros = results;
+    }
     char name[NAME_SIZE];
     (void)snprintf(name, sizeof(name), "the output of seven times %g", values[k]); // The room is enough for each number.
-    failure_count += unit_test_report(name, status == 0, "is written");
-    failure_count += unit_test_identical(name, output, layer_shift, FEATURES);
+    failure_count += unit_test_report(name, are_taken, "is written");
+    failure_count += unit_test_identical(name, results.output, layer_shift, FEATURES);
+    (void)snprintf(name, sizeof(name), "the gradient of the input of seven times %g", values[k]); // The room is enough for each number.
+    failure_count += unit_test_identical(name, results.d_input, row_of_zeros.d_input, FEATURES);
+    (void)snprintf(name, sizeof(name), "the gradient of the gain of seven times %g", values[k]); // The room is enough for each number.
+    failure_count += unit_test_identical(name, results.d_gain, zeros, FEATURES);
   }
   return failure_count;
 }
@@ -144,24 +155,29 @@ static int check_equal_values(const struct layer_norm *layer_norm) {
  *   How many checks failed.
  */
 static int check_long_row(void) {
-  struct layer_norm *long_layer_norm = layer_norm_create(LONG_ROW_FEATURES);
+  struct layer_norm *long_layer_norm = NULL;
+  enum layer_norm_status create_status = layer_norm_create(LONG_ROW_FEATURES, &long_layer_norm);
   double *values = allocator_allocate(LONG_ROW_FEATURES, sizeof(*values));
-  if (long_layer_norm == NULL || values == NULL) {
-    layer_norm_destroy(long_layer_norm);
+  double *output = allocator_allocate(LONG_ROW_FEATURES, sizeof(*output));
+  if (create_status != LAYER_NORM_OK || values == NULL || output == NULL) {
+    layer_norm_destroy(&long_layer_norm);
     allocator_free(values);
+    allocator_free(output);
     return unit_test_report("the long row", 0, "has the memory that it needs");
   }
   for (size_t i = 0; i < LONG_ROW_FEATURES; i++) {
     values[i] = LONG_ROW_VALUE;
   }
-  int status = layer_norm_forward(long_layer_norm, values, values);
-  int wrong_count = 0;
+  const struct layer_norm_forward_pass pass = {.input = values, .output = output, .row_count = 1};
+  enum layer_norm_status status = layer_norm_forward(long_layer_norm, &pass);
+  size_t zero_count = 0;
   for (size_t i = 0; i < LONG_ROW_FEATURES; i++) {
-    wrong_count += (values[i] == 0.0) ? 0 : 1;
+    zero_count += (output[i] == 0.0) ? 1 : 0;
   }
-  layer_norm_destroy(long_layer_norm);
+  layer_norm_destroy(&long_layer_norm);
   allocator_free(values);
-  return unit_test_report("half a million equal values", status == 0 && wrong_count == 0, "become zeros");
+  allocator_free(output);
+  return unit_test_report("half a million equal values", status == LAYER_NORM_OK && zero_count == LONG_ROW_FEATURES, "become zeros");
 }
 
 /**
@@ -206,10 +222,10 @@ static const struct special_row special_rows[] = {
  * @param size_t count
  *   The number of values.
  *
- * @return int
- *   1 when it is; otherwise 0.
+ * @return bool
+ *   true when it is; otherwise false.
  */
-static int is_all_nan(const double *values, size_t count) {
+static bool is_all_nan(const double *values, size_t count) {
   size_t nan_count = 0;
   for (size_t i = 0; i < count; i++) {
     nan_count += isnan(values[i]) ? 1 : 0;
@@ -220,17 +236,17 @@ static int is_all_nan(const double *values, size_t count) {
 /**
  * Run both passes over a block of three rows: near_row, a special row, and near_row again.
  *
- * @param const struct layer_norm *layer_norm
+ * @param struct layer_norm *layer_norm
  *   The LayerNorm.
  * @param const double *special_values
  *   The values of the row in the middle.
  * @param struct pass_results *results
  *   Receives the results.
  *
- * @return int
- *   0 when both passes took the block; otherwise another number.
+ * @return bool
+ *   true when both passes take the block; otherwise false.
  */
-static int run_block(const struct layer_norm *layer_norm, const double *special_values, struct pass_results *results) {
+static bool run_block(struct layer_norm *layer_norm, const double *special_values, struct pass_results *results) {
   double input[ROWS * FEATURES];
   double rows_d_output[ROWS * FEATURES];
   for (size_t i = 0; i < FEATURES; i++) {
@@ -241,9 +257,8 @@ static int run_block(const struct layer_norm *layer_norm, const double *special_
     rows_d_output[MIDDLE_START + i] = d_output[i];
     rows_d_output[(2 * FEATURES) + i] = d_output[i];
   }
-  const struct layer_norm_backward_pass pass = make_backward_pass(input, rows_d_output, results);
-  int status = layer_norm_forward_rows(layer_norm, input, results->output, ROWS);
-  return status + layer_norm_backward_rows(layer_norm, &pass, ROWS);
+  const struct test_rows rows = {.input = input, .d_output = rows_d_output, .row_count = ROWS};
+  return run_both_passes(layer_norm, &rows, results);
 }
 
 /**
@@ -293,7 +308,7 @@ static int check_rows_beside(const char *special_name, const struct pass_results
 /**
  * Check that a special row in the middle of a block gives NaN, and changes no row beside it.
  *
- * @param const struct layer_norm *layer_norm
+ * @param struct layer_norm *layer_norm
  *   The LayerNorm.
  * @param const struct special_row *test
  *   The row.
@@ -301,16 +316,16 @@ static int check_rows_beside(const char *special_name, const struct pass_results
  * @return int
  *   How many checks failed.
  */
-static int check_special_row(const struct layer_norm *layer_norm, const struct special_row *test) {
+static int check_special_row(struct layer_norm *layer_norm, const struct special_row *test) {
   struct pass_results results;
-  int status = run_block(layer_norm, test->values, &results);
-  int failure_count = unit_test_report(test->name, status == 0, "is taken by both passes");
-  int is_output_nan = is_all_nan(&results.output[MIDDLE_START], FEATURES);
-  failure_count += unit_test_report(test->name, is_output_nan != 0, "gives NaN for the output of its row");
-  int is_d_input_nan = is_all_nan(&results.d_input[MIDDLE_START], FEATURES);
-  failure_count += unit_test_report(test->name, is_d_input_nan != 0, "gives NaN for the gradient of its row's input");
-  int is_d_gain_nan = is_all_nan(results.d_gain, FEATURES);
-  failure_count += unit_test_report(test->name, is_d_gain_nan != 0, "gives NaN for the gradient of the gain");
+  bool are_taken = run_block(layer_norm, test->values, &results);
+  int failure_count = unit_test_report(test->name, are_taken, "is taken by both passes");
+  bool is_output_nan = is_all_nan(&results.output[MIDDLE_START], FEATURES);
+  failure_count += unit_test_report(test->name, is_output_nan, "gives NaN for the output of its row");
+  bool is_d_input_nan = is_all_nan(&results.d_input[MIDDLE_START], FEATURES);
+  failure_count += unit_test_report(test->name, is_d_input_nan, "gives NaN for the gradient of its row's input");
+  bool is_d_gain_nan = is_all_nan(results.d_gain, FEATURES);
+  failure_count += unit_test_report(test->name, is_d_gain_nan, "gives NaN for the gradient of the gain");
   return failure_count + check_rows_beside(test->name, &results);
 }
 
@@ -337,8 +352,9 @@ static int check_largest_values(const struct layer_norm *layer_norm) {
     expected[i] = (layer_gain[i] * normalized) + layer_shift[i];
   }
   double output[FEATURES];
-  int status = layer_norm_forward(layer_norm, input, output);
-  int failure_count = unit_test_report("values of 1e149", status == 0, "are taken");
+  const struct layer_norm_forward_pass pass = {.input = input, .output = output, .row_count = 1};
+  enum layer_norm_status status = layer_norm_forward(layer_norm, &pass);
+  int failure_count = unit_test_report("values of 1e149", status == LAYER_NORM_OK, "are taken");
   return failure_count + unit_test_array("the output of values of 1e149", output, expected, FEATURES, TOLERANCE);
 }
 
@@ -346,31 +362,31 @@ static int check_largest_values(const struct layer_norm *layer_norm) {
  * Check that a gradient of -0.0 for the whole output gives 0.0 for the gain and for the shift,
  * and never -0.0: both are sums that begin at 0.0.
  *
- * @param const struct layer_norm *layer_norm
+ * @param struct layer_norm *layer_norm
  *   The LayerNorm.
- * @param int rows
+ * @param size_t row_count
  *   The number of rows, at most ROWS.
  *
  * @return int
  *   How many checks failed.
  */
-static int check_negative_zeros(const struct layer_norm *layer_norm, int rows) {
+static int check_negative_zeros(struct layer_norm *layer_norm, size_t row_count) {
   double input[ROWS * FEATURES];
   double negative_zeros[ROWS * FEATURES];
   for (size_t i = 0; i < ROWS * FEATURES; i++) {
     input[i] = near_row[i % FEATURES];
     negative_zeros[i] = -0.0;
   }
+  const struct test_rows rows = {.input = input, .d_output = negative_zeros, .row_count = row_count};
   struct pass_results results;
-  const struct layer_norm_backward_pass pass = make_backward_pass(input, negative_zeros, &results);
-  int status = layer_norm_backward_rows(layer_norm, &pass, rows);
+  bool are_taken = run_both_passes(layer_norm, &rows, &results);
   static const double zeros[FEATURES] = {0.0};
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "a gradient of -0.0 for a block of %d", rows); // The room is enough for each number.
-  int failure_count = unit_test_report(name, status == 0, "is taken");
-  (void)snprintf(name, sizeof(name), "the gradient of the gain from -0.0, for a block of %d", rows); // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "a gradient of -0.0 for a block of %zu", row_count); // The room is enough for each number.
+  int failure_count = unit_test_report(name, are_taken, "is taken");
+  (void)snprintf(name, sizeof(name), "the gradient of the gain from -0.0, for a block of %zu", row_count); // The room is enough for each number.
   failure_count += unit_test_identical(name, results.d_gain, zeros, FEATURES);
-  (void)snprintf(name, sizeof(name), "the gradient of the shift from -0.0, for a block of %d", rows); // The room is enough for each number.
+  (void)snprintf(name, sizeof(name), "the gradient of the shift from -0.0, for a block of %zu", row_count); // The room is enough for each number.
   return failure_count + unit_test_identical(name, results.d_shift, zeros, FEATURES);
 }
 
@@ -393,6 +409,6 @@ int run_number_unit_tests(void) {
   failure_count += check_largest_values(layer_norm);
   failure_count += check_negative_zeros(layer_norm, 1);
   failure_count += check_negative_zeros(layer_norm, ROWS);
-  layer_norm_destroy(layer_norm);
+  layer_norm_destroy(&layer_norm);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

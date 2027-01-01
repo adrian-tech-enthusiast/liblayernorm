@@ -1,0 +1,37 @@
+/*
+  +----------------------------------------------------------------------+
+  | Copyright 2026 Adrián Morelos                                        |
+  +----------------------------------------------------------------------+
+  | This source file is subject to the Apache License 2.0 that is        |
+  | bundled with this package in the file LICENSE, and is available      |
+  | through the World Wide Web at                                        |
+  | <https://www.apache.org/licenses/LICENSE-2.0>.                       |
+  |                                                                      |
+  | SPDX-License-Identifier: Apache-2.0                                  |
+  +----------------------------------------------------------------------+
+  | Author: Adrián Morelos <https://github.com/adrian-tech-enthusiast>   |
+  +----------------------------------------------------------------------+
+*/
+
+/**
+ * @file status_codes.c
+ * @brief The sentence for each answer.
+ */
+
+#include "../include/layernorm_status_codes.h"
+
+/** {@inheritdoc} */
+const char* layer_norm_status_text(enum layer_norm_status status) {
+  switch (status) {
+    case LAYER_NORM_OK:
+      return "It is done.";
+    case LAYER_NORM_BAD_ARGUMENT:
+      return "A pointer is NULL, a count is 0, or two arrays share memory.";
+    case LAYER_NORM_NO_MEMORY:
+      return "There is no memory for the LayerNorm.";
+    case LAYER_NORM_TOO_LARGE:
+      return "An array with so many numbers is too large.";
+    default:
+      return "This isn't a status of liblayernorm.";
+  }
+}

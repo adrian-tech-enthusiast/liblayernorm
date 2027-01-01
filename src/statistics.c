@@ -48,7 +48,7 @@
 static double find_reciprocal_deviation(double variance) {
   // The reciprocal of an infinite deviation is 0, and the row would look like one of equal values.
   if (!isfinite(variance)) {
-    return NAN;
+    return (double)NAN;
   }
 
   // For a very long row of equal values, the rounding can bring the variance below 0.
@@ -60,11 +60,11 @@ static double find_reciprocal_deviation(double variance) {
 }
 
 /** {@inheritdoc} */
-struct row_statistics layer_norm_internal_find_statistics(const double *values, int count) {
-  double mean = num_mean(values, (size_t)count);
+struct row_statistics layer_norm_internal_find_statistics(const double *values, size_t count) {
+  double mean = num_mean(values, count);
   double sum = 0.0;
   double squared_sum = 0.0;
-  for (int i = 0; i < count; i++) {
+  for (size_t i = 0; i < count; i++) {
     double deviation = values[i] - mean;
     sum = sum + deviation;
     squared_sum = squared_sum + (deviation * deviation);
