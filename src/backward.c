@@ -15,63 +15,47 @@
 
 /**
  * @file backward.c
- * @brief The backward pass, for one row and for many.
+ * @brief The backward pass.
  *
  * The gradients of the gain and of the shift are sums over the rows. Each row has its own gradient
  * of the input, in which the mean and the deviation couple all features of the row.
  * docs/backward-pass.md derives the formulas step by step.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
-#include <allocator.h>
+#include <allocator_overlap.h>
 #include <num.h>
 #include "../include/layernorm.h"
 #include "layer.h"
 #include "statistics.h"
 
 /**
- * Tell whether a pass has every array that it needs: all but d_input.
- *
- * @param const struct layer_norm_backward_pass *pass
- *   The arrays.
- *
- * @return int
- *   1 when it has; otherwise 0.
- */
-static int is_pass_complete(const struct layer_norm_backward_pass *pass) {
-  if (pass->input == NULL || pass->d_output == NULL) {
-    return 0;
-  }
-  return pass->d_gain != NULL && pass->d_shift != NULL;
-}
-
-/**
- * Tell whether no gradient shares memory with what the pass reads, or with another gradient.
+ * Tell whether no array that the pass writes shares memory with another one.
  *
  * @param const struct layer_norm *layer_norm
- *   The LayerNorm.
+ *   The LayerNorm, which receives two of the gradients.
  * @param const struct layer_norm_backward_pass *pass
- *   The arrays of the pass.
- * @param size_t rows
- *   The number of rows.
+ *   The rows.
  *
- * @return int
- *   1 when none does; otherwise 0.
+ * @return bool
+ *   true when none does; otherwise false.
  */
-static int are_gradients_apart(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, size_t rows) {
-  size_t row_size = (size_t)layer_norm->features * sizeof(double);
+static bool are_gradients_apart(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass) {
+  size_t features = layer_norm->features;
+  size_t value_count = pass->row_count * features;
 
   // A d_input that was left out is NULL, and shares nothing.
   const struct allocator_block blocks[] = {
-    {.start = pass->input, .size = rows * row_size, .is_written = 0},
-    {.start = pass->d_output, .size = rows * row_size, .is_written = 0},
-    {.start = layer_norm->gain, .size = row_size, .is_written = 0},
-    {.start = layer_norm->shift, .size = row_size, .is_written = 0},
-    {.start = pass->d_input, .size = rows * row_size, .is_written = 1},
-    {.start = pass->d_gain, .size = row_size, .is_written = 1},
-    {.start = pass->d_shift, .size = row_size, .is_written = 1},
+    allocator_read_doubles(pass->input, value_count),
+    allocator_read_doubles(pass->d_output, value_count),
+    allocator_read_doubles(layer_norm->gain, features),
+    allocator_read_doubles(layer_norm->shift, features),
+    allocator_written_doubles(pass->d_input, value_count),
+    allocator_written_doubles(layer_norm->gain_gradient, features),
+    allocator_written_doubles(layer_norm->shift_gradient, features),
   };
-  return allocator_blocks_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
+  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
 }
 
 /**
@@ -145,7 +129,7 @@ static struct backward_row start_row(const struct layer_norm *layer_norm, const 
  */
 static void add_parameter_gradients(const struct backward_row *row, double *d_gain, double *d_shift) {
   struct row_statistics statistics = row->statistics;
-  for (int i = 0; i < row->layer_norm->features; i++) {
+  for (size_t i = 0; i < row->layer_norm->features; i++) {
     double x_hat = layer_norm_internal_normalize(statistics, row->input[i]);
     d_gain[i] = d_gain[i] + (row->d_output[i] * x_hat);
     d_shift[i] = d_shift[i] + row->d_output[i];
@@ -183,10 +167,10 @@ struct gradient_means {
  *   The means over the features.
  */
 static struct gradient_means find_gradient_means(const struct backward_row *row) {
-  int features = row->layer_norm->features;
+  size_t features = row->layer_norm->features;
   double dx_hat_sum = 0.0;
   double dx_hat_x_hat_sum = 0.0;
-  for (int i = 0; i < features; i++) {
+  for (size_t i = 0; i < features; i++) {
     double x_hat = layer_norm_internal_normalize(row->statistics, row->input[i]);
     double dx_hat = row->d_output[i] * row->layer_norm->gain[i];
     dx_hat_sum = dx_hat_sum + dx_hat;
@@ -210,7 +194,7 @@ static struct gradient_means find_gradient_means(const struct backward_row *row)
 static void write_input_gradient(const struct backward_row *row, double *d_input) {
   struct gradient_means means = find_gradient_means(row);
   struct row_statistics statistics = row->statistics;
-  for (int i = 0; i < row->layer_norm->features; i++) {
+  for (size_t i = 0; i < row->layer_norm->features; i++) {
     double x_hat = layer_norm_internal_normalize(statistics, row->input[i]);
     double dx_hat = row->d_output[i] * row->layer_norm->gain[i];
     double mean_part = dx_hat - means.dx_hat;
@@ -232,7 +216,7 @@ static void write_input_gradient(const struct backward_row *row, double *d_input
  */
 static void add_row(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, size_t start) {
   const struct backward_row row = start_row(layer_norm, &pass->input[start], &pass->d_output[start]);
-  add_parameter_gradients(&row, pass->d_gain, pass->d_shift);
+  add_parameter_gradients(&row, layer_norm->gain_gradient, layer_norm->shift_gradient);
 
   // The normalization couples the features of a row, never two rows: nothing is added up here.
   if (pass->d_input != NULL) {
@@ -241,26 +225,24 @@ static void add_row(const struct layer_norm *layer_norm, const struct layer_norm
 }
 
 /** {@inheritdoc} */
-int layer_norm_backward_rows(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass, int rows) {
+enum layer_norm_status layer_norm_backward(struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass) {
   if (layer_norm == NULL || pass == NULL) {
-    return 1;
+    return LAYER_NORM_BAD_ARGUMENT;
   }
-  if (!is_pass_complete(pass) || !layer_norm_internal_can_take_rows(layer_norm, rows)) {
-    return 1;
+  if (pass->input == NULL || pass->d_output == NULL) {
+    return LAYER_NORM_BAD_ARGUMENT;
   }
-  if (!are_gradients_apart(layer_norm, pass, (size_t)rows)) {
-    return 1;
+  enum layer_norm_status status = layer_norm_internal_check_rows(layer_norm, pass->row_count);
+  if (status != LAYER_NORM_OK) {
+    return status;
   }
-  size_t features = (size_t)layer_norm->features;
-  num_fill(0.0, pass->d_gain, features);
-  num_fill(0.0, pass->d_shift, features);
-  for (size_t t = 0; t < (size_t)rows; t++) {
-    add_row(layer_norm, pass, t * features);
+  if (!are_gradients_apart(layer_norm, pass)) {
+    return LAYER_NORM_BAD_ARGUMENT;
   }
-  return 0;
-}
-
-/** {@inheritdoc} */
-int layer_norm_backward(const struct layer_norm *layer_norm, const struct layer_norm_backward_pass *pass) {
-  return layer_norm_backward_rows(layer_norm, pass, 1);
+  num_clear(layer_norm->gain_gradient, layer_norm->features);
+  num_clear(layer_norm->shift_gradient, layer_norm->features);
+  for (size_t t = 0; t < pass->row_count; t++) {
+    add_row(layer_norm, pass, t * layer_norm->features);
+  }
+  return LAYER_NORM_OK;
 }

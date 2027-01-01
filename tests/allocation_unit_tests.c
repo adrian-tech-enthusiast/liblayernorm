@@ -18,8 +18,8 @@
  * @brief The tests in which memory is missing.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
-#include <stdlib.h>
 #include <allocator_counter.h>
 #include <test.h>
 #include "../include/layernorm.h"
@@ -27,9 +27,9 @@
 #include "test_layer_norms.h"
 
 /**
- * How often a new LayerNorm asks for memory: for itself, for its gain and for its shift.
+ * How often a new LayerNorm asks for memory: for itself, and for its four arrays.
  */
-#define REQUEST_COUNT 3
+#define REQUEST_COUNT 5
 
 /**
  * Create a LayerNorm, and look at its gain and its shift.
@@ -42,25 +42,25 @@
  */
 static enum allocator_job_result create_layer_norm(void *context) {
   (void)context;
-  struct layer_norm *layer_norm = layer_norm_create(2);
-  if (layer_norm == NULL) {
+  struct layer_norm *layer_norm = NULL;
+  enum layer_norm_status status = layer_norm_create(2, &layer_norm);
+  if (status == LAYER_NORM_NO_MEMORY && layer_norm == NULL) {
     return ALLOCATOR_JOB_FAILED;
   }
+  static const double ones[2] = {1.0, 1.0};
+  static const double zeros[2] = {0.0, 0.0};
   const double *gain = layer_norm_gain(layer_norm);
   const double *shift = layer_norm_shift(layer_norm);
-  if (gain == NULL || shift == NULL) {
-    layer_norm_destroy(layer_norm);
-    return ALLOCATOR_JOB_WRONG;
-  }
-  int is_gain_right = gain[0] == 1.0 && gain[1] == 1.0;
-  int is_shift_right = shift[0] == 0.0 && shift[1] == 0.0;
-  layer_norm_destroy(layer_norm);
-  return (is_gain_right != 0 && is_shift_right != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
+  bool has_arrays = (status == LAYER_NORM_OK && gain != NULL && shift != NULL);
+  bool is_gain_right = (has_arrays && unit_test_are_same_numbers(gain, ones, 2));
+  bool is_shift_right = (has_arrays && unit_test_are_same_numbers(shift, zeros, 2));
+  layer_norm_destroy(&layer_norm);
+  return (is_gain_right && is_shift_right) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**
- * Create a LayerNorm, and run all passes, which need no memory: 1 and 2 become -1 and 1, a
- * little less for LAYER_NORM_EPSILON.
+ * Create a LayerNorm, run both passes and set it back, which need no memory: 1 and 2 become -1 and
+ * 1, a little less for LAYER_NORM_EPSILON.
  *
  * @param void *context
  *   Not used.
@@ -70,22 +70,21 @@ static enum allocator_job_result create_layer_norm(void *context) {
  */
 static enum allocator_job_result run_passes(void *context) {
   (void)context;
-  struct layer_norm *layer_norm = layer_norm_create(2);
-  if (layer_norm == NULL) {
+  struct layer_norm *layer_norm = NULL;
+  enum layer_norm_status status = layer_norm_create(2, &layer_norm);
+  if (status == LAYER_NORM_NO_MEMORY) {
     return ALLOCATOR_JOB_FAILED;
   }
   static const double input[] = {1.0, 2.0};
   static const double d_output[] = {1.0, 0.0};
+  const struct test_rows rows = {.input = input, .d_output = d_output, .row_count = 1};
   struct pass_results results;
-  const struct layer_norm_backward_pass pass = make_backward_pass(input, d_output, &results);
-  int status = layer_norm_forward(layer_norm, input, results.output);
-  status += layer_norm_forward_rows(layer_norm, input, results.output, 1);
-  status += layer_norm_backward(layer_norm, &pass);
-  status += layer_norm_backward_rows(layer_norm, &pass, 1);
-  layer_norm_destroy(layer_norm);
+  bool are_taken = run_both_passes(layer_norm, &rows, &results);
+  enum layer_norm_status reset_status = layer_norm_reset(layer_norm);
+  layer_norm_destroy(&layer_norm);
   const double *output = results.output;
-  int is_output_right = output[0] == -output[1] && output[1] > 0.9999 && output[1] < 1.0;
-  return (status == 0 && is_output_right != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
+  bool is_output_right = (output[0] == -output[1] && output[1] > 0.9999 && output[1] < 1.0);
+  return (are_taken && is_output_right && reset_status == LAYER_NORM_OK) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**
@@ -96,20 +95,19 @@ static enum allocator_job_result run_passes(void *context) {
  * @param allocator_job_function job
  *   The job.
  *
- * @return int
+ * @return size_t
  *   How many checks failed.
  */
-static int check_job(const char *subject, allocator_job_function job) {
+static size_t check_job(const char *subject, allocator_job_function job) {
   struct allocator_counter *counter = allocator_counter_of_program();
   const struct allocator_counter_job counted_job = {.run = job, .request_count = REQUEST_COUNT};
-  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
-  int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
-  return unit_test_report(subject, is_right, text);
+  struct allocator_counter_result result = allocator_counter_fail_both_ways(counter, &counted_job);
+  return unit_test_report(subject, result.text, result.is_right);
 }
 
 /** {@inheritdoc} */
-int run_allocation_unit_tests(void) {
-  int failure_count = check_job("layer_norm_create()", create_layer_norm);
+size_t run_allocation_unit_tests(void) {
+  size_t failure_count = check_job("layer_norm_create()", create_layer_norm);
   failure_count += check_job("layer_norm_create() and all passes", run_passes);
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }
