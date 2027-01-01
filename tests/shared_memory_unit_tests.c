@@ -24,8 +24,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdlib.h>
-#include <test.h>
+#include <test_arrays.h>
 #include "../include/layernorm.h"
 #include "../src/layer.h"
 #include "shared_memory_unit_tests.h"
@@ -117,15 +116,15 @@ static struct layer_norm make_layer_norm(void *const *values, void *const *gradi
  * @param void *context
  *   The number of rows, a size_t.
  *
- * @return int
- *   0 when it was taken; otherwise 1.
+ * @return bool
+ *   true when it was taken; otherwise false.
  */
-static int run_forward(void *const *arrays, void *context) {
+static bool run_forward(void *const *arrays, void *context) {
   const size_t *row_count = context;
   const struct layer_norm layer_norm = make_layer_norm(&arrays[1], &arrays[3]);
   const struct layer_norm_forward_pass pass = {.input = arrays[0], .output = arrays[5], .row_count = *row_count};
   enum layer_norm_status status = layer_norm_forward(&layer_norm, &pass);
-  return (status == LAYER_NORM_OK) ? 0 : 1;
+  return status == LAYER_NORM_OK;
 }
 
 /**
@@ -137,19 +136,19 @@ static int run_forward(void *const *arrays, void *context) {
  * @param void *context
  *   The number of rows, a size_t.
  *
- * @return int
- *   0 when it was taken; otherwise 1.
+ * @return bool
+ *   true when it was taken; otherwise false.
  */
-static int run_backward(void *const *arrays, void *context) {
+static bool run_backward(void *const *arrays, void *context) {
   const size_t *row_count = context;
   struct layer_norm layer_norm = make_layer_norm(&arrays[2], &arrays[5]);
   const struct layer_norm_backward_pass pass = {.input = arrays[0], .d_output = arrays[1], .d_input = arrays[4], .row_count = *row_count};
   enum layer_norm_status status = layer_norm_backward(&layer_norm, &pass);
-  return (status == LAYER_NORM_OK) ? 0 : 1;
+  return status == LAYER_NORM_OK;
 }
 
 /** {@inheritdoc} */
-int run_shared_memory_unit_tests(void) {
+size_t run_shared_memory_unit_tests(void) {
   size_t one_row = 1;
   size_t several_rows = ROWS;
   const struct unit_test_shared_call calls[] = {
@@ -158,9 +157,9 @@ int run_shared_memory_unit_tests(void) {
     {.name = "layer_norm_backward() with one row", .run = run_backward, .context = &one_row, .arrays = backward_arrays, .array_count = 7},
     {.name = "layer_norm_backward() with several rows", .run = run_backward, .context = &several_rows, .arrays = backward_rows_arrays, .array_count = 7},
   };
-  int failure_count = 0;
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
     failure_count += unit_test_shared_memory(&calls[i]);
   }
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

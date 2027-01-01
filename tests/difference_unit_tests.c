@@ -25,7 +25,6 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdlib.h>
 #include <gradient_check.h>
 #include <parameter.h>
 #include <test.h>
@@ -118,15 +117,15 @@ static double calculate_loss(void *context) {
  * @param const char *rows_name
  *   How many rows there are, in words.
  *
- * @return int
+ * @return size_t
  *   How many checks failed.
  */
-static int check_gradients(struct loss_case *test, const char *rows_name) {
+static size_t check_gradients(struct loss_case *test, const char *rows_name) {
   struct pass_results results;
   const struct test_rows rows = {.input = test->input, .d_output = loss_weights, .row_count = test->row_count};
   bool are_taken = run_both_passes(test->layer_norm, &rows, &results);
   if (!are_taken) {
-    return unit_test_report("both passes", 0, rows_name);
+    return unit_test_report("both passes", rows_name, false);
   }
 
   // The layer lists its two parameters, and the input is one block more.
@@ -138,22 +137,22 @@ static int check_gradients(struct loss_case *test, const char *rows_name) {
   enum gradient_check_status status = gradient_check_list(blocks, BLOCK_COUNT, &loss, &result);
   const char *sentence = gradient_check_status_text(status);
   bool is_complete = (listed_count == BLOCK_COUNT - 1 && result.value_count == input_count + (2 * FEATURES));
-  int failure_count = unit_test_report(rows_name, is_complete, "the input, the gain and the shift are compared, each number of them");
-  return failure_count + unit_test_report(rows_name, status == GRADIENT_CHECK_OK, sentence);
+  size_t failure_count = unit_test_report(rows_name, "the input, the gain and the shift are compared, each number of them", is_complete);
+  return failure_count + unit_test_text(rows_name, sentence, "The gradient is right.");
 }
 
 /** {@inheritdoc} */
-int run_difference_unit_tests(void) {
+size_t run_difference_unit_tests(void) {
   static const double gain[FEATURES] = {0.8, 1.2, 0.9, 1.1};
   static const double shift[FEATURES] = {0.3, -0.2, 0.1, 0.05};
   struct layer_norm *layer_norm = create_test_layer_norm(FEATURES, gain, shift);
   if (layer_norm == NULL) {
-    return EXIT_FAILURE;
+    return 1;
   }
   struct loss_case test = {.layer_norm = layer_norm, .input = {0.5, -1.5, 2.0, 0.25, 1.0, 0.5, -0.75, 0.3, -0.25, 0.1, 0.8, -1.2}, .row_count = 1};
-  int failure_count = check_gradients(&test, "one row");
+  size_t failure_count = check_gradients(&test, "one row");
   test.row_count = MOST_ROWS;
   failure_count += check_gradients(&test, "three rows");
   layer_norm_destroy(&layer_norm);
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

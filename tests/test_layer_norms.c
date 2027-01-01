@@ -67,7 +67,7 @@ struct layer_norm* create_plain_layer_norm(size_t features) {
   struct layer_norm_arrays arrays = find_arrays(layer_norm);
   if (status != LAYER_NORM_OK || arrays.gain == NULL) {
     layer_norm_destroy(&layer_norm);
-    (void)unit_test_report("layer_norm_create()", 0, "gives a small LayerNorm with two blocks of parameters"); // The caller counts it: it gets no LayerNorm.
+    (void)unit_test_report("layer_norm_create()", "gives a small LayerNorm with two blocks of parameters", false); // The caller counts it: it gets no LayerNorm.
   }
   return layer_norm;
 }

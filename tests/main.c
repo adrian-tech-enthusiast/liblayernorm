@@ -38,15 +38,15 @@
  */
 int main(void) {
   static const struct unit_test_group groups[] = {
-    {"a new LayerNorm", run_creation_unit_tests},
-    {"the list of the parameters, and setting them back", run_parameter_unit_tests},
-    {"the sentence for each status", run_status_unit_tests},
-    {"results that were calculated by hand", run_known_answer_unit_tests},
-    {"gradients and finite differences", run_difference_unit_tests},
-    {"far rows, equal values, NaN and infinities", run_number_unit_tests},
-    {"what the functions refuse", run_refusal_unit_tests},
-    {"arrays that share memory", run_shared_memory_unit_tests},
-    {"missing memory", run_allocation_unit_tests},
+    {"a new LayerNorm", run_creation_unit_tests, NULL},
+    {"the list of the parameters, and setting them back", run_parameter_unit_tests, NULL},
+    {"the sentence for each status", run_status_unit_tests, NULL},
+    {"results that were calculated by hand", run_known_answer_unit_tests, NULL},
+    {"gradients and finite differences", run_difference_unit_tests, NULL},
+    {"far rows, equal values, NaN and infinities", run_number_unit_tests, NULL},
+    {"what the functions refuse", run_refusal_unit_tests, NULL},
+    {"arrays that share memory", run_shared_memory_unit_tests, NULL},
+    {"missing memory", run_allocation_unit_tests, NULL},
   };
   return allocator_counter_run_groups(groups, sizeof(groups) / sizeof(groups[0]));
 }

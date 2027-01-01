@@ -23,9 +23,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 #include <test.h>
+#include <test_arrays.h>
 #include "../include/layernorm.h"
 #include "../src/layer.h"
 #include "refusal_unit_tests.h"
@@ -132,30 +132,30 @@ static const struct refused_pass refused_passes[] = {
 /**
  * Check the forward passes that are refused, and the largest number of rows, which isn't.
  *
- * @return int
+ * @return size_t
  *   How many checks failed.
  */
-static int check_forward_passes(void) {
+static size_t check_forward_passes(void) {
   double output[ARRAY_ROWS * FEATURES];
-  unit_test_mark_values(output, ARRAY_ROWS * FEATURES, sizeof(double));
-  int failure_count = 0;
+  unit_test_mark_doubles(output, ARRAY_ROWS * FEATURES);
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(refused_passes) / sizeof(refused_passes[0]); i++) {
     const struct refused_pass *test = &refused_passes[i];
     const struct layer_norm *layer_norm = test->has_layer_norm ? &layer_norm_set_by_hand : NULL;
     const struct layer_norm_forward_pass pass = {.input = test->input, .output = test->has_place ? output : NULL, .row_count = test->row_count};
     enum layer_norm_status status = layer_norm_forward(layer_norm, &pass);
-    size_t change_count = unit_test_count_changes(output, ARRAY_ROWS * FEATURES, sizeof(double));
-    failure_count += unit_test_report("layer_norm_forward() refuses", status == test->expected && change_count == 0, test->reason);
+    size_t change_count = unit_test_count_changed_doubles(output, ARRAY_ROWS * FEATURES);
+    failure_count += unit_test_report("layer_norm_forward() refuses", test->reason, status == test->expected && change_count == 0);
   }
   enum layer_norm_status status = layer_norm_forward(&layer_norm_set_by_hand, NULL);
-  failure_count += unit_test_report("layer_norm_forward() refuses", status == LAYER_NORM_BAD_ARGUMENT, "no arrays");
+  failure_count += unit_test_report("layer_norm_forward() refuses", "no arrays", status == LAYER_NORM_BAD_ARGUMENT);
   const struct layer_norm_forward_pass empty = {.input = NULL};
   status = layer_norm_forward(&layer_norm_set_by_hand, &empty);
-  failure_count += unit_test_report("layer_norm_forward() refuses", status == LAYER_NORM_BAD_ARGUMENT, "a pass of nothing but zeros");
+  failure_count += unit_test_report("layer_norm_forward() refuses", "a pass of nothing but zeros", status == LAYER_NORM_BAD_ARGUMENT);
   const struct layer_norm_forward_pass largest = {.input = rows_input, .output = output, .row_count = ROWS_SET_BY_HAND};
   status = layer_norm_forward(&layer_norm_set_by_hand, &largest);
-  size_t change_count = unit_test_count_changes(&output[ROWS_SET_BY_HAND * FEATURES], FEATURES, sizeof(double));
-  return failure_count + unit_test_report("layer_norm_forward()", status == LAYER_NORM_OK && change_count == 0, "takes the largest number of rows, and writes nothing behind them");
+  size_t change_count = unit_test_count_changed_doubles(&output[ROWS_SET_BY_HAND * FEATURES], FEATURES);
+  return failure_count + unit_test_report("layer_norm_forward()", "takes the largest number of rows, and writes nothing behind them", status == LAYER_NORM_OK && change_count == 0);
 }
 
 /**
@@ -169,9 +169,9 @@ static int check_forward_passes(void) {
  *   The pass, with one row.
  */
 static struct layer_norm_backward_pass start_pass(double *d_input) {
-  unit_test_mark_values(d_input, ARRAY_ROWS * FEATURES, sizeof(double));
-  unit_test_mark_values(layer_d_gain, FEATURES, sizeof(double));
-  unit_test_mark_values(layer_d_shift, FEATURES, sizeof(double));
+  unit_test_mark_doubles(d_input, ARRAY_ROWS * FEATURES);
+  unit_test_mark_doubles(layer_d_gain, FEATURES);
+  unit_test_mark_doubles(layer_d_shift, FEATURES);
   return (struct layer_norm_backward_pass){.input = rows_input, .d_output = rows_d_output, .d_input = d_input, .row_count = 1};
 }
 
@@ -185,27 +185,28 @@ static struct layer_norm_backward_pass start_pass(double *d_input) {
  * @param const double *d_input
  *   The place for the gradient of the input.
  *
- * @return int
+ * @return size_t
  *   How many checks failed.
  */
-static int check_refused_pass(const char *reason, bool is_refused, const double *d_input) {
-  size_t change_count = unit_test_count_changes(d_input, ARRAY_ROWS * FEATURES, sizeof(double));
-  change_count += unit_test_count_changes(layer_d_gain, FEATURES, sizeof(double));
-  change_count += unit_test_count_changes(layer_d_shift, FEATURES, sizeof(double));
-  return unit_test_report("layer_norm_backward() refuses", is_refused && change_count == 0, reason);
+static size_t check_refused_pass(const char *reason, bool is_refused, const double *d_input) {
+  size_t input_changes = unit_test_count_changed_doubles(d_input, ARRAY_ROWS * FEATURES);
+  size_t gain_changes = unit_test_count_changed_doubles(layer_d_gain, FEATURES);
+  size_t shift_changes = unit_test_count_changed_doubles(layer_d_shift, FEATURES);
+  bool is_unchanged = (input_changes == 0 && gain_changes == 0 && shift_changes == 0);
+  return unit_test_report("layer_norm_backward() refuses", reason, is_refused && is_unchanged);
 }
 
 /**
  * Check a backward pass without each of the things that it needs.
  *
- * @return int
+ * @return size_t
  *   How many checks failed.
  */
-static int check_incomplete_passes(void) {
+static size_t check_incomplete_passes(void) {
   double d_input[ARRAY_ROWS * FEATURES];
   struct layer_norm_backward_pass pass = start_pass(d_input);
   enum layer_norm_status status = layer_norm_backward(NULL, &pass);
-  int failure_count = check_refused_pass("no LayerNorm", status == LAYER_NORM_BAD_ARGUMENT, d_input);
+  size_t failure_count = check_refused_pass("no LayerNorm", status == LAYER_NORM_BAD_ARGUMENT, d_input);
   status = layer_norm_backward(&layer_norm_set_by_hand, NULL);
   failure_count += check_refused_pass("no arrays", status == LAYER_NORM_BAD_ARGUMENT, d_input);
   pass.input = NULL;
@@ -221,15 +222,15 @@ static int check_incomplete_passes(void) {
  * Check a backward pass for numbers of rows that the LayerNorm doesn't take, and for the largest
  * one.
  *
- * @return int
+ * @return size_t
  *   How many checks failed.
  */
-static int check_backward_rows(void) {
+static size_t check_backward_rows(void) {
   double d_input[ARRAY_ROWS * FEATURES];
   struct layer_norm_backward_pass pass = start_pass(d_input);
   pass.row_count = 0;
   enum layer_norm_status status = layer_norm_backward(&layer_norm_set_by_hand, &pass);
-  int failure_count = check_refused_pass("no rows", status == LAYER_NORM_BAD_ARGUMENT, d_input);
+  size_t failure_count = check_refused_pass("no rows", status == LAYER_NORM_BAD_ARGUMENT, d_input);
   pass.row_count = ROWS_SET_BY_HAND + 1;
   status = layer_norm_backward(&layer_norm_set_by_hand, &pass);
   failure_count += check_refused_pass("one row more than the limit that is set by hand", status == LAYER_NORM_TOO_LARGE, d_input);
@@ -238,18 +239,18 @@ static int check_backward_rows(void) {
   failure_count += check_refused_pass("the largest number for the rows", status == LAYER_NORM_TOO_LARGE, d_input);
   pass.row_count = ROWS_SET_BY_HAND;
   status = layer_norm_backward(&layer_norm_set_by_hand, &pass);
-  size_t change_count = unit_test_count_changes(&d_input[ROWS_SET_BY_HAND * FEATURES], FEATURES, sizeof(double));
-  return failure_count + unit_test_report("layer_norm_backward()", status == LAYER_NORM_OK && change_count == 0, "takes the largest number of rows, and writes nothing behind them");
+  size_t change_count = unit_test_count_changed_doubles(&d_input[ROWS_SET_BY_HAND * FEATURES], FEATURES);
+  return failure_count + unit_test_report("layer_norm_backward()", "takes the largest number of rows, and writes nothing behind them", status == LAYER_NORM_OK && change_count == 0);
 }
 
 /**
  * Check which status an array gives that is the gain of the LayerNorm too, and one that is the
  * input. shared_memory_unit_tests.c tries every place for each array.
  *
- * @return int
+ * @return size_t
  *   How many checks failed.
  */
-static int check_shared_arrays(void) {
+static size_t check_shared_arrays(void) {
   double values[FEATURES] = {1.0, 2.0, 4.0};
   const struct layer_norm_forward_pass forward = {.input = rows_input, .output = layer_gain, .row_count = 1};
   const struct layer_norm_forward_pass in_place = {.input = values, .output = values, .row_count = 1};
@@ -257,19 +258,19 @@ static int check_shared_arrays(void) {
   enum layer_norm_status forward_status = layer_norm_forward(&layer_norm_set_by_hand, &forward);
   enum layer_norm_status in_place_status = layer_norm_forward(&layer_norm_set_by_hand, &in_place);
   enum layer_norm_status backward_status = layer_norm_backward(&layer_norm_set_by_hand, &backward);
-  int failure_count = unit_test_report("layer_norm_forward() refuses", forward_status == LAYER_NORM_BAD_ARGUMENT, "the gain as the output");
-  failure_count += unit_test_report("layer_norm_forward() refuses", in_place_status == LAYER_NORM_BAD_ARGUMENT && values[2] == 4.0, "the input as the output");
-  return failure_count + unit_test_report("layer_norm_backward() refuses", backward_status == LAYER_NORM_BAD_ARGUMENT, "the gain as the gradient of the input");
+  size_t failure_count = unit_test_report("layer_norm_forward() refuses", "the gain as the output", forward_status == LAYER_NORM_BAD_ARGUMENT);
+  failure_count += unit_test_report("layer_norm_forward() refuses", "the input as the output", in_place_status == LAYER_NORM_BAD_ARGUMENT && values[2] == 4.0);
+  return failure_count + unit_test_report("layer_norm_backward() refuses", "the gain as the gradient of the input", backward_status == LAYER_NORM_BAD_ARGUMENT);
 }
 
 /**
  * Check a backward pass without a place for the gradient of the input: it is skipped, and the other
  * two are the same.
  *
- * @return int
+ * @return size_t
  *   How many checks failed.
  */
-static int check_skipped_gradient(void) {
+static size_t check_skipped_gradient(void) {
   double d_input[ARRAY_ROWS * FEATURES];
   struct layer_norm_backward_pass pass = start_pass(d_input);
   enum layer_norm_status status = layer_norm_backward(&layer_norm_set_by_hand, &pass);
@@ -280,7 +281,7 @@ static int check_skipped_gradient(void) {
   pass = start_pass(d_input);
   pass.d_input = NULL;
   enum layer_norm_status status_without = layer_norm_backward(&layer_norm_set_by_hand, &pass);
-  int failure_count = unit_test_report("layer_norm_backward()", status == LAYER_NORM_OK && status_without == LAYER_NORM_OK, "takes no place for the gradient of the input");
+  size_t failure_count = unit_test_report("layer_norm_backward()", "takes no place for the gradient of the input", status == LAYER_NORM_OK && status_without == LAYER_NORM_OK);
   failure_count += unit_test_identical("the gradient of the gain beside a skipped one", layer_d_gain, d_gain, FEATURES);
   return failure_count + unit_test_identical("the gradient of the shift beside a skipped one", layer_d_shift, d_shift, FEATURES);
 }
@@ -288,25 +289,25 @@ static int check_skipped_gradient(void) {
 /**
  * Check what the functions that give a part of a LayerNorm say without a LayerNorm.
  *
- * @return int
+ * @return size_t
  *   How many checks failed.
  */
-static int check_missing_layer_norm(void) {
+static size_t check_missing_layer_norm(void) {
   const double *gain = layer_norm_gain(NULL);
-  int failure_count = unit_test_report("layer_norm_gain()", gain == NULL, "gives NULL for no LayerNorm");
+  size_t failure_count = unit_test_report("layer_norm_gain()", "gives NULL for no LayerNorm", gain == NULL);
   const double *shift = layer_norm_shift(NULL);
-  failure_count += unit_test_report("layer_norm_shift()", shift == NULL, "gives NULL for no LayerNorm");
+  failure_count += unit_test_report("layer_norm_shift()", "gives NULL for no LayerNorm", shift == NULL);
   size_t features = layer_norm_features(NULL);
-  return failure_count + unit_test_report("layer_norm_features()", features == 0, "gives 0 for no LayerNorm");
+  return failure_count + unit_test_report("layer_norm_features()", "gives 0 for no LayerNorm", features == 0);
 }
 
 /** {@inheritdoc} */
-int run_refusal_unit_tests(void) {
-  int failure_count = check_forward_passes();
+size_t run_refusal_unit_tests(void) {
+  size_t failure_count = check_forward_passes();
   failure_count += check_incomplete_passes();
   failure_count += check_backward_rows();
   failure_count += check_shared_arrays();
   failure_count += check_skipped_gradient();
   failure_count += check_missing_layer_norm();
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }
