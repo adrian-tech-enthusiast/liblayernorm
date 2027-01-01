@@ -15,91 +15,147 @@
 
 /**
  * @file layer.c
- * @brief A LayerNorm: its memory, the start of its gain and its shift, and the access to both.
+ * @brief The life of a LayerNorm, its first values, and the way to its parameters.
  */
 
 #include <float.h>
-#include <limits.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <allocator.h>
 #include <num.h>
+#include <parameter.h>
 #include "../include/layernorm.h"
 #include "layer.h"
 
 /**
- * What the library assumes about the machine. A compiler that has it otherwise
- * stops here with the message.
+ * What the library assumes about the machine. A compiler that has it otherwise stops here with the
+ * message.
  */
-_Static_assert(INT_MAX == 2147483647, "liblayernorm needs an int of 32 bits: it counts the features and the rows");
 _Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "liblayernorm needs the usual double of 64 bits (IEEE 754): its results depend on how that rounds");
 
-/** {@inheritdoc} */
-size_t layer_norm_internal_find_most_rows(size_t features) {
-  return SIZE_MAX / sizeof(double) / features;
-}
+/**
+ * The most numbers that an array can have.
+ */
+#define MOST_VALUES (SIZE_MAX / sizeof(double))
 
 /** {@inheritdoc} */
-int layer_norm_internal_can_take_rows(const struct layer_norm *layer_norm, int rows) {
-  return rows >= 1 && (size_t)rows <= layer_norm->most_rows;
+enum layer_norm_status layer_norm_internal_check_rows(const struct layer_norm *layer_norm, size_t row_count) {
+  if (row_count == 0) {
+    return LAYER_NORM_BAD_ARGUMENT;
+  }
+  return (row_count <= layer_norm->most_rows) ? LAYER_NORM_OK : LAYER_NORM_TOO_LARGE;
 }
 
 /**
- * Set the gains to 1 and the shifts to 0: the start of Ba, Kiros and Hinton, section 6.
+ * Get the memory of a LayerNorm.
  *
- * @param struct layer_norm *layer_norm
- *   The LayerNorm.
+ * @param size_t features
+ *   How many numbers a row has, at least 1 and at most MOST_VALUES.
+ *
+ * @return struct layer_norm*
+ *   The LayerNorm, with every number 0, or NULL when there is no memory.
  */
-static void start_parameters(struct layer_norm *layer_norm) {
-  size_t features = (size_t)layer_norm->features;
-  num_fill(1.0, layer_norm->gain, features);
-  num_fill(0.0, layer_norm->shift, features);
-}
-
-/** {@inheritdoc} */
-struct layer_norm* layer_norm_create(int features) {
-  if (features <= 0) {
-    return NULL;
-  }
-  struct layer_norm *layer_norm = allocator_allocate(1, sizeof(*layer_norm));
+static struct layer_norm* get_memory(size_t features) {
+  struct layer_norm *layer_norm = allocator_allocate_zeroed(1, sizeof(*layer_norm));
   if (layer_norm == NULL) {
     return NULL;
   }
   layer_norm->features = features;
-  layer_norm->most_rows = layer_norm_internal_find_most_rows((size_t)features);
-
-  // The allocator refuses a size that no size_t can hold.
-  layer_norm->gain = allocator_allocate((size_t)features, sizeof(double));
-  layer_norm->shift = allocator_allocate((size_t)features, sizeof(double));
-  if (layer_norm->gain == NULL || layer_norm->shift == NULL) {
-    layer_norm_destroy(layer_norm);
-    return NULL;
+  layer_norm->most_rows = MOST_VALUES / features;
+  layer_norm->gain = allocator_allocate_zeroed(features, sizeof(double));
+  layer_norm->shift = allocator_allocate_zeroed(features, sizeof(double));
+  layer_norm->gain_gradient = allocator_allocate_zeroed(features, sizeof(double));
+  layer_norm->shift_gradient = allocator_allocate_zeroed(features, sizeof(double));
+  bool has_values = (layer_norm->gain != NULL && layer_norm->shift != NULL);
+  bool has_gradient = (layer_norm->gain_gradient != NULL && layer_norm->shift_gradient != NULL);
+  if (!has_values || !has_gradient) {
+    layer_norm_destroy(&layer_norm);
   }
-  start_parameters(layer_norm);
   return layer_norm;
 }
 
-/** {@inheritdoc} */
-void layer_norm_destroy(struct layer_norm *layer_norm) {
-  if (layer_norm == NULL) {
-    return;
-  }
-  allocator_free(layer_norm->gain);
-  allocator_free(layer_norm->shift);
-  allocator_free(layer_norm);
+/**
+ * Set the gain to 1, and the shift and the gradient to 0.
+ *
+ * @param struct layer_norm *layer_norm
+ *   The LayerNorm.
+ */
+static void set_first_values(struct layer_norm *layer_norm) {
+  num_fill(1.0, layer_norm->gain, layer_norm->features);
+  num_clear(layer_norm->shift, layer_norm->features);
+  num_clear(layer_norm->gain_gradient, layer_norm->features);
+  num_clear(layer_norm->shift_gradient, layer_norm->features);
 }
 
 /** {@inheritdoc} */
-int layer_norm_features(const struct layer_norm *layer_norm) {
+enum layer_norm_status layer_norm_create(size_t features, struct layer_norm **layer_norm_out) {
+  if (layer_norm_out == NULL) {
+    return LAYER_NORM_BAD_ARGUMENT;
+  }
+  *layer_norm_out = NULL;
+  if (features == 0) {
+    return LAYER_NORM_BAD_ARGUMENT;
+  }
+  if (features > MOST_VALUES) {
+    return LAYER_NORM_TOO_LARGE;
+  }
+  struct layer_norm *layer_norm = get_memory(features);
+  if (layer_norm == NULL) {
+    return LAYER_NORM_NO_MEMORY;
+  }
+  set_first_values(layer_norm);
+  *layer_norm_out = layer_norm;
+  return LAYER_NORM_OK;
+}
+
+/** {@inheritdoc} */
+void layer_norm_destroy(struct layer_norm **layer_norm) {
+  if (layer_norm == NULL || *layer_norm == NULL) {
+    return;
+  }
+  allocator_free((*layer_norm)->gain);
+  allocator_free((*layer_norm)->shift);
+  allocator_free((*layer_norm)->gain_gradient);
+  allocator_free((*layer_norm)->shift_gradient);
+  allocator_free(*layer_norm);
+  *layer_norm = NULL;
+}
+
+/** {@inheritdoc} */
+enum layer_norm_status layer_norm_reset(struct layer_norm *layer_norm) {
+  if (layer_norm == NULL) {
+    return LAYER_NORM_BAD_ARGUMENT;
+  }
+  set_first_values(layer_norm);
+  return LAYER_NORM_OK;
+}
+
+/** {@inheritdoc} */
+void layer_norm_internal_collect_parameters(struct parameter_collector *collector, void *context) {
+  const struct layer_norm *layer_norm = context;
+  const struct parameter_block gain = {.name = "gain", .values = layer_norm->gain, .gradient = layer_norm->gain_gradient, .count = layer_norm->features};
+  const struct parameter_block shift = {.name = "shift", .values = layer_norm->shift, .gradient = layer_norm->shift_gradient, .count = layer_norm->features};
+  parameter_collect_block(collector, &gain);
+  parameter_collect_block(collector, &shift);
+}
+
+/** {@inheritdoc} */
+size_t layer_norm_list_parameters(struct layer_norm *layer_norm, struct parameter_block *blocks_out, size_t room) {
+  return parameter_fill_list(layer_norm_internal_collect_parameters, layer_norm, blocks_out, room);
+}
+
+/** {@inheritdoc} */
+size_t layer_norm_features(const struct layer_norm *layer_norm) {
   return (layer_norm == NULL) ? 0 : layer_norm->features;
 }
 
 /** {@inheritdoc} */
-double* layer_norm_gain(const struct layer_norm *layer_norm) {
+const double* layer_norm_gain(const struct layer_norm *layer_norm) {
   return (layer_norm == NULL) ? NULL : layer_norm->gain;
 }
 
 /** {@inheritdoc} */
-double* layer_norm_shift(const struct layer_norm *layer_norm) {
+const double* layer_norm_shift(const struct layer_norm *layer_norm) {
   return (layer_norm == NULL) ? NULL : layer_norm->shift;
 }

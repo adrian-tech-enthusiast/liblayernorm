@@ -21,6 +21,7 @@
 #ifndef TEST_LAYER_NORMS_H
 #define TEST_LAYER_NORMS_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include "../include/layernorm.h"
 
@@ -71,56 +72,110 @@ struct pass_results {
 };
 
 /**
- * Give a backward pass that writes all three gradients into some results.
+ * What both passes get for some rows.
+ */
+struct test_rows {
+
+  /**
+   * The input.
+   *
+   * @var const double *input.
+   */
+  const double *input;
+
+  /**
+   * The gradient of the output.
+   *
+   * @var const double *d_output.
+   */
+  const double *d_output;
+
+  /**
+   * The number of rows, at most RESULT_ROWS.
+   *
+   * @var size_t row_count.
+   */
+  size_t row_count;
+};
+
+/**
+ * Run both passes, and copy the gradient of the LayerNorm into the results. Before the backward
+ * pass, every place of that gradient holds 99, so a pass that adds to it is seen.
  *
- * @param const double *input
- *   The input.
- * @param const double *d_output
- *   The gradient of the output.
+ * @param struct layer_norm *layer_norm
+ *   The LayerNorm, with at most RESULT_FEATURES features.
+ * @param const struct test_rows *rows
+ *   The rows.
  * @param struct pass_results *results
- *   The results. They are read and written by the pass, not here.
+ *   Receives what both passes give.
  *
- * @return struct layer_norm_backward_pass
- *   The pass.
+ * @return bool
+ *   true when both passes take the rows; otherwise false.
  */
-struct layer_norm_backward_pass make_backward_pass(const double *input, const double *d_output, struct pass_results *results);
+bool run_both_passes(struct layer_norm *layer_norm, const struct test_rows *rows, struct pass_results *results);
 
 /**
- * Mark all results before a call that should be refused.
- *
- * @param struct pass_results *results
- *   The results.
+ * The arrays of a LayerNorm, as a program finds them: in the list of its parameters.
  */
-void mark_results(struct pass_results *results);
+struct layer_norm_arrays {
+
+  /**
+   * The gain.
+   *
+   * @var double *gain.
+   */
+  double *gain;
+
+  /**
+   * The shift.
+   *
+   * @var double *shift.
+   */
+  double *shift;
+
+  /**
+   * The gradient of the gain.
+   *
+   * @var double *d_gain.
+   */
+  double *d_gain;
+
+  /**
+   * The gradient of the shift.
+   *
+   * @var double *d_shift.
+   */
+  double *d_shift;
+};
 
 /**
- * Count the marked results that a call has changed.
+ * Find the arrays of a LayerNorm in the list of its parameters.
  *
- * @param const struct pass_results *results
- *   The results, after mark_results() and the call.
+ * @param struct layer_norm *layer_norm
+ *   The LayerNorm.
  *
- * @return size_t
- *   How many of the numbers are others now: 0 after a call that wrote nothing.
+ * @return struct layer_norm_arrays
+ *   The arrays. All of them are NULL when the LayerNorm doesn't list two blocks.
  */
-size_t count_changed_results(const struct pass_results *results);
+struct layer_norm_arrays find_arrays(struct layer_norm *layer_norm);
 
 /**
- * Create a LayerNorm as layer_norm_create() makes it, and look at the places of its gain and
- * its shift: a test that writes to them doesn't have to ask again.
+ * Create a LayerNorm as layer_norm_create() makes it, and look at its arrays: a test that writes to
+ * them doesn't have to ask again.
  *
- * @param int features
+ * @param size_t features
  *   The number of features.
  *
  * @return struct layer_norm*
- *   The LayerNorm, which layer_norm_destroy() frees. NULL when the memory or a place is
- *   missing, and a failed check says so.
+ *   The LayerNorm, which layer_norm_destroy() frees. NULL when the memory or an array
+ *   is missing, and a failed check says so.
  */
-struct layer_norm* create_plain_layer_norm(int features);
+struct layer_norm* create_plain_layer_norm(size_t features);
 
 /**
  * Create a LayerNorm with this gain and this shift.
  *
- * @param int features
+ * @param size_t features
  *   The number of features.
  * @param const double *gain
  *   The gain, one value per feature.
@@ -130,6 +185,6 @@ struct layer_norm* create_plain_layer_norm(int features);
  * @return struct layer_norm*
  *   The LayerNorm, as create_plain_layer_norm() gives it.
  */
-struct layer_norm* create_test_layer_norm(int features, const double *gain, const double *shift);
+struct layer_norm* create_test_layer_norm(size_t features, const double *gain, const double *shift);
 
 #endif // TEST_LAYER_NORMS_H

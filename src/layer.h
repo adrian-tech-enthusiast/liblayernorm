@@ -15,75 +15,88 @@
 
 /**
  * @file layer.h
- * @brief What a LayerNorm holds, and what the passes ask about its size.
+ * @brief What a LayerNorm consists of, how many rows it takes, and which parameters it has.
  *
- * Only the library itself sees it.
+ * Only the library itself and its tests see it.
  */
 
 #ifndef LAYER_H
 #define LAYER_H
 
 #include <stddef.h>
+#include <parameter.h>
 #include "../include/layernorm.h"
 
 /**
- * A LayerNorm.
+ * A LayerNorm. It owns its four arrays, each with one number for each feature.
  */
 struct layer_norm {
 
   /**
-   * The number of features in a row.
+   * How many numbers a row has, at least 1.
    *
-   * @var int features.
+   * @var size_t features.
    */
-  int features;
+  size_t features;
 
   /**
-   * The largest number of rows for one pass, from layer_norm_internal_find_most_rows().
+   * The largest number of rows for one pass.
    *
    * @var size_t most_rows.
    */
   size_t most_rows;
 
   /**
-   * The gain, one value per feature.
+   * The gain.
    *
    * @var double *gain.
    */
   double *gain;
 
   /**
-   * The shift, one value per feature.
+   * The shift.
    *
    * @var double *shift.
    */
   double *shift;
+
+  /**
+   * The gradient of the gain.
+   *
+   * @var double *gain_gradient.
+   */
+  double *gain_gradient;
+
+  /**
+   * The gradient of the shift.
+   *
+   * @var double *shift_gradient.
+   */
+  double *shift_gradient;
 };
 
 /**
- * Find the largest number of rows whose values have a size that a size_t can hold.
- *
- * Formula: rows * features * sizeof(double) <= SIZE_MAX
- *
- * @param size_t features
- *   The number of features in a row, at least 1.
- *
- * @return size_t
- *   The number of rows; 0 when the values of one row are too many already.
- */
-size_t layer_norm_internal_find_most_rows(size_t features);
-
-/**
- * Tell whether a pass can have this number of rows.
+ * Tell whether a pass can have so many rows.
  *
  * @param const struct layer_norm *layer_norm
  *   The LayerNorm.
- * @param int rows
+ * @param size_t row_count
  *   The number of rows.
  *
- * @return int
- *   1 from one row on, as long as a size_t can hold the size of the rows; otherwise 0.
+ * @return enum layer_norm_status
+ *   LAYER_NORM_OK, LAYER_NORM_BAD_ARGUMENT for no row, or LAYER_NORM_TOO_LARGE.
  */
-int layer_norm_internal_can_take_rows(const struct layer_norm *layer_norm, int rows);
+enum layer_norm_status layer_norm_internal_check_rows(const struct layer_norm *layer_norm, size_t row_count);
+
+/**
+ * Add the parameters of a LayerNorm to a list. The test of the library gives this function to
+ * parameter_check_collection().
+ *
+ * @param struct parameter_collector *collector
+ *   Receives the two blocks.
+ * @param void *context
+ *   The LayerNorm.
+ */
+void layer_norm_internal_collect_parameters(struct parameter_collector *collector, void *context);
 
 #endif // LAYER_H

@@ -18,52 +18,68 @@
  * @brief LayerNorms for the tests, and room for what the passes give.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
+#include <parameter.h>
 #include <test.h>
 #include "test_layer_norms.h"
 
+/**
+ * What stands in the place of a gradient before the pass.
+ */
+#define OLD_VALUE 99.0
+
 /** {@inheritdoc} */
-struct layer_norm_backward_pass make_backward_pass(const double *input, const double *d_output, struct pass_results *results) {
-  double *d_input = results->d_input;
-  double *d_gain = results->d_gain;
-  double *d_shift = results->d_shift;
-  return (struct layer_norm_backward_pass){.input = input, .d_output = d_output, .d_input = d_input, .d_gain = d_gain, .d_shift = d_shift};
+struct layer_norm_arrays find_arrays(struct layer_norm *layer_norm) {
+  struct parameter_block blocks[2];
+  size_t block_count = layer_norm_list_parameters(layer_norm, blocks, 2);
+  if (block_count != 2) {
+    return (struct layer_norm_arrays){.gain = NULL, .shift = NULL, .d_gain = NULL, .d_shift = NULL};
+  }
+  return (struct layer_norm_arrays){.gain = blocks[0].values, .shift = blocks[1].values, .d_gain = blocks[0].gradient, .d_shift = blocks[1].gradient};
 }
 
 /** {@inheritdoc} */
-void mark_results(struct pass_results *results) {
-  unit_test_mark_values(results, sizeof(*results) / sizeof(double), sizeof(double));
+bool run_both_passes(struct layer_norm *layer_norm, const struct test_rows *rows, struct pass_results *results) {
+  struct layer_norm_arrays arrays = find_arrays(layer_norm);
+  size_t features = layer_norm_features(layer_norm);
+  if (arrays.d_gain == NULL || features > RESULT_FEATURES) {
+    return false;
+  }
+  for (size_t i = 0; i < features; i++) {
+    arrays.d_gain[i] = OLD_VALUE;
+    arrays.d_shift[i] = OLD_VALUE;
+  }
+  const struct layer_norm_forward_pass forward = {.input = rows->input, .output = results->output, .row_count = rows->row_count};
+  const struct layer_norm_backward_pass backward = {.input = rows->input, .d_output = rows->d_output, .d_input = results->d_input, .row_count = rows->row_count};
+  enum layer_norm_status forward_status = layer_norm_forward(layer_norm, &forward);
+  enum layer_norm_status backward_status = layer_norm_backward(layer_norm, &backward);
+  memcpy(results->d_gain, arrays.d_gain, features * sizeof(double));
+  memcpy(results->d_shift, arrays.d_shift, features * sizeof(double));
+  return forward_status == LAYER_NORM_OK && backward_status == LAYER_NORM_OK;
 }
 
 /** {@inheritdoc} */
-size_t count_changed_results(const struct pass_results *results) {
-  return unit_test_count_changes(results, sizeof(*results) / sizeof(double), sizeof(double));
-}
-
-/** {@inheritdoc} */
-struct layer_norm* create_plain_layer_norm(int features) {
-  struct layer_norm *layer_norm = layer_norm_create(features);
-  const double *gain = layer_norm_gain(layer_norm);
-  const double *shift = layer_norm_shift(layer_norm);
-  if (gain == NULL || shift == NULL) {
-    layer_norm_destroy(layer_norm);
-    (void)unit_test_report("layer_norm_create()", 0, "gives a small LayerNorm with a gain and a shift"); // The caller counts it: it gets no LayerNorm.
-    return NULL;
+struct layer_norm* create_plain_layer_norm(size_t features) {
+  struct layer_norm *layer_norm = NULL;
+  enum layer_norm_status status = layer_norm_create(features, &layer_norm);
+  struct layer_norm_arrays arrays = find_arrays(layer_norm);
+  if (status != LAYER_NORM_OK || arrays.gain == NULL) {
+    layer_norm_destroy(&layer_norm);
+    (void)unit_test_report("layer_norm_create()", 0, "gives a small LayerNorm with two blocks of parameters"); // The caller counts it: it gets no LayerNorm.
   }
   return layer_norm;
 }
 
 /** {@inheritdoc} */
-struct layer_norm* create_test_layer_norm(int features, const double *gain, const double *shift) {
+struct layer_norm* create_test_layer_norm(size_t features, const double *gain, const double *shift) {
   struct layer_norm *layer_norm = create_plain_layer_norm(features);
   if (layer_norm == NULL) {
     return NULL;
   }
-  size_t size = (size_t)features * sizeof(double);
-  double *own_gain = layer_norm_gain(layer_norm);
-  double *own_shift = layer_norm_shift(layer_norm);
-  memcpy(own_gain, gain, size);
-  memcpy(own_shift, shift, size);
+  struct layer_norm_arrays arrays = find_arrays(layer_norm);
+  memcpy(arrays.gain, gain, features * sizeof(double));
+  memcpy(arrays.shift, shift, features * sizeof(double));
   return layer_norm;
 }

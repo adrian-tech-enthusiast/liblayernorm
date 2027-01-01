@@ -24,6 +24,8 @@
 #ifndef STATISTICS_H
 #define STATISTICS_H
 
+#include <stddef.h>
+
 /**
  * What a row is normalized with.
  */
@@ -59,12 +61,11 @@ struct row_statistics {
  * Formula: correction = (1/N) * sum_i (x_i - mean)
  * Formula: variance = (1/N) * sum_i (x_i - mean)^2 - correction^2
  *
- * The correction would be 0 without rounding. With it, a row far from 0 keeps its digits:
- * statistics.c says at its top why.
+ * The correction would be 0 without rounding. With it, a row far from 0 keeps its digits.
  *
  * @param const double *values
  *   The values of the row.
- * @param int count
+ * @param size_t count
  *   The number of values, at least 1.
  *
  * @return struct row_statistics
@@ -73,7 +74,7 @@ struct row_statistics {
  * @see https://arxiv.org/abs/1607.06450
  *   Ba, Kiros and Hinton, 2016, formula 16.
  */
-struct row_statistics layer_norm_internal_find_statistics(const double *values, int count);
+struct row_statistics layer_norm_internal_find_statistics(const double *values, size_t count);
 
 /**
  * Normalize one value of a row.
