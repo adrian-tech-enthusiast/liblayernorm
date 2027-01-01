@@ -5,7 +5,7 @@ What a program has to change for each new major version of liblayernorm, with th
 ## From version 3 to version 4
 
 The compiler reports each call that has to change, apart from the ones in the next table. The
-outputs and the gradients have the same bits as before.
+outputs and the gradients have the same bits as before, apart from the rows at the end of that table.
 
 | Version 3 | Version 4 |
 |---|---|
@@ -27,6 +27,9 @@ outputs and the gradients have the same bits as before.
 | a forward pass whose output is the array of the input | was done, and the backward pass got a wrong input without a word | gives `LAYER_NORM_BAD_ARGUMENT`. Give the output an array of its own |
 | a comparison of an answer with 1 | found each refusal | finds only `LAYER_NORM_BAD_ARGUMENT`. Compare with `LAYER_NORM_OK` |
 | two threads that train one LayerNorm | worked, each with gradients of its own | mix their gradients, which stand in the LayerNorm now. Give each thread a LayerNorm |
+| a row of equal numbers whose sum is above `DBL_MAX`, such as 7 times `1.1e300` | gave NaN for its output and for the gradients of its input and of the gain | gives what a row of zeros gives: the shift, a gradient of 0 for the gain, and the same gradient for its input |
+| a row of more than a million equal numbers | seldom found a deviation that isn't 0, and gave a gradient of the input of nearly 0: 1,187,068 times `0x1.d2dfd6b781044p+387` did | gives the gradient that a row of zeros gives |
+| a row of more than 90 million equal numbers | could leave a rest before the gain: 500,000,003 times `1e12 + 0.1` gave -0.012 | gives exactly 0 before the gain |
 
 `-Wmissing-field-initializers`, which is part of `-Wextra`, doesn't report a pass without its
 `.row_count` either, because its fields have names. The first call does, with its status.

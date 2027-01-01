@@ -61,12 +61,13 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | 4.0.0 or later | gives the memory, lets your program replace where it comes from, and tells whether two arrays share memory |
 | [libparameter](https://github.com/adrian-tech-enthusiast/libparameter#installation) | 1.0.0 or later | makes the list of the parameters, and has the functions for it |
 
-The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
-uses liblayernorm doesn't need it:
+The build also needs a header of each of these. `.github/build.sh` fetches them. A program that uses
+liblayernorm doesn't need them:
 
 | Library | Version | What it does here |
 |---|---|---|
 | [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | 2.0.0 or later | has the loops over arrays of numbers |
+| [libstats](https://github.com/adrian-tech-enthusiast/libstats#installation) | 3.0.0 or later | has the mean and the variance of a row |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest), and
 `.github/build.sh` fetches it.
@@ -302,21 +303,22 @@ backward pass needs it.
 
 A row with NaN or an infinity in it, or with values so large that their variance isn't finite,
 gives NaN for its whole output, and for the gradients of its input and of the gain. Values between
--1e149 and 1e149 are never too large.
+-1e149 and 1e149 are never too large. A row of equal numbers is normalized to 0, also when they are
+larger.
 
 `LAYER_NORM_EPSILON` is `1e-5`, the default of PyTorch. It is added to the variance, and keeps the
 divisor away from zero. The value is compiled into the library, so a program can't change it.
 
 ## How it is built
 
-The library has five parts, one file each in `src/`. Each file calls only those above it in this
+The library has five parts, each with a file in `src/`. Each file calls only those above it in this
 table:
 
 | File | Its part |
 |---|---|
 | `status_codes.c` | the sentence for each status |
 | `layer.c` | the memory of a LayerNorm, its first values, the list of its parameters, and the way to its gain and its shift |
-| `statistics.c` | the mean and the standard deviation of a row, with the correction that keeps the digits of a row far from 0 |
+| `statistics.h` | what a row is normalized with: the mean and the variance from libstats, with the correction that keeps the digits of a row far from 0 |
 | `forward.c` | the forward pass: the output |
 | `backward.c` | the backward pass: the gradients of the input, the gain and the shift |
 
@@ -324,7 +326,7 @@ This is the way of `layer_norm_forward()`:
 
 1. It asks `layer.c` whether the arrays of so many rows are possible, and liballocator whether the
    output shares memory with the input or the LayerNorm.
-2. For one row after the other, `statistics.c` finds the mean and the deviation.
+2. For one row after the other, `statistics.h` finds the mean and the deviation.
 3. It takes the mean away from each value, divides it by the deviation, multiplies it by its gain,
    and adds its shift.
 

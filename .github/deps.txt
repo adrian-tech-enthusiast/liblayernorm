@@ -2,5 +2,6 @@
 libnum next public
 liballocator next public
 libparameter next public
+libstats next public
 libtest v3.4.0 public tests
 libgradientcheck next public tests
