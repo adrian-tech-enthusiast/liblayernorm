@@ -19,10 +19,10 @@
  */
 
 #include <float.h>
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <allocator.h>
+#include <allocator_arrays.h>
 #include <num.h>
 #include <parameter.h>
 #include "../include/layernorm.h"
@@ -39,12 +39,34 @@ _Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "liblayernorm needs th
  */
 #define MOST_VALUES (SIZE_MAX / sizeof(double))
 
+/**
+ * How many arrays a LayerNorm has.
+ */
+#define ARRAY_COUNT 4
+
 /** {@inheritdoc} */
 enum layer_norm_status layer_norm_internal_check_rows(const struct layer_norm *layer_norm, size_t row_count) {
   if (row_count == 0) {
     return LAYER_NORM_BAD_ARGUMENT;
   }
   return (row_count <= layer_norm->most_rows) ? LAYER_NORM_OK : LAYER_NORM_TOO_LARGE;
+}
+
+/**
+ * List the arrays of a LayerNorm with their sizes. Whatever is done with all of them goes through
+ * this list, so another array needs one line here.
+ *
+ * @param struct layer_norm *layer_norm
+ *   The LayerNorm, whose number of features is set.
+ * @param struct allocator_array arrays_out[static ARRAY_COUNT]
+ *   Receives the list.
+ */
+static void list_arrays(struct layer_norm *layer_norm, struct allocator_array arrays_out[static ARRAY_COUNT]) {
+  size_t features = layer_norm->features;
+  arrays_out[0] = (struct allocator_array){.doubles = &layer_norm->gain, .count = features};
+  arrays_out[1] = (struct allocator_array){.doubles = &layer_norm->shift, .count = features};
+  arrays_out[2] = (struct allocator_array){.doubles = &layer_norm->gain_gradient, .count = features};
+  arrays_out[3] = (struct allocator_array){.doubles = &layer_norm->shift_gradient, .count = features};
 }
 
 /**
@@ -63,29 +85,28 @@ static struct layer_norm* get_memory(size_t features) {
   }
   layer_norm->features = features;
   layer_norm->most_rows = MOST_VALUES / features;
-  layer_norm->gain = allocator_allocate_zeroed(features, sizeof(double));
-  layer_norm->shift = allocator_allocate_zeroed(features, sizeof(double));
-  layer_norm->gain_gradient = allocator_allocate_zeroed(features, sizeof(double));
-  layer_norm->shift_gradient = allocator_allocate_zeroed(features, sizeof(double));
-  bool has_values = (layer_norm->gain != NULL && layer_norm->shift != NULL);
-  bool has_gradient = (layer_norm->gain_gradient != NULL && layer_norm->shift_gradient != NULL);
-  if (!has_values || !has_gradient) {
+  struct allocator_array arrays[ARRAY_COUNT];
+  list_arrays(layer_norm, arrays);
+  enum allocator_status status = allocator_create_arrays(arrays, ARRAY_COUNT);
+  if (status != ALLOCATOR_OK) {
     layer_norm_destroy(&layer_norm);
   }
   return layer_norm;
 }
 
 /**
- * Set the gain to 1, and the shift and the gradient to 0.
+ * Set every number to 0, and the gain to 1.
  *
  * @param struct layer_norm *layer_norm
  *   The LayerNorm.
  */
 static void set_first_values(struct layer_norm *layer_norm) {
+  struct allocator_array arrays[ARRAY_COUNT];
+  list_arrays(layer_norm, arrays);
+  for (size_t i = 0; i < ARRAY_COUNT; i++) {
+    num_clear(*arrays[i].doubles, arrays[i].count);
+  }
   num_fill(1.0, layer_norm->gain, layer_norm->features);
-  num_clear(layer_norm->shift, layer_norm->features);
-  num_clear(layer_norm->gain_gradient, layer_norm->features);
-  num_clear(layer_norm->shift_gradient, layer_norm->features);
 }
 
 /** {@inheritdoc} */
@@ -114,10 +135,9 @@ void layer_norm_destroy(struct layer_norm **layer_norm) {
   if (layer_norm == NULL || *layer_norm == NULL) {
     return;
   }
-  allocator_free((*layer_norm)->gain);
-  allocator_free((*layer_norm)->shift);
-  allocator_free((*layer_norm)->gain_gradient);
-  allocator_free((*layer_norm)->shift_gradient);
+  struct allocator_array arrays[ARRAY_COUNT];
+  list_arrays(*layer_norm, arrays);
+  allocator_free_arrays(arrays, ARRAY_COUNT);
   allocator_free(*layer_norm);
   *layer_norm = NULL;
 }
