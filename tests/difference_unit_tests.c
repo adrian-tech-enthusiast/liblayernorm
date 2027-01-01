@@ -25,22 +25,23 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdio.h>
 #include <stdlib.h>
+#include <gradient_check.h>
+#include <parameter.h>
 #include <test.h>
 #include "../include/layernorm.h"
 #include "difference_unit_tests.h"
 #include "test_layer_norms.h"
 
 /**
- * How far a gradient may be from the slope that is measured.
+ * How far a number is moved to measure a slope with four losses.
  */
-#define TOLERANCE 1e-9
+#define STEP 1e-3
 
 /**
- * How far a number is moved to measure a slope: a good step for numbers around 1.
+ * The error of a right gradient is about 1e-12 with this step, as a part of the largest slope.
  */
-#define STEP 1e-4
+#define ERROR_LIMIT 1e-10
 
 /**
  * The number of features, and the most rows. struct pass_results has room for them.
@@ -49,9 +50,9 @@
 #define MOST_ROWS 3
 
 /**
- * The most numbers that one gradient is of: those of the input.
+ * How many blocks are checked: the input, the gain and the shift.
  */
-#define MOST_VALUES (MOST_ROWS * FEATURES)
+#define BLOCK_COUNT 3
 
 /**
  * The weights of the outputs in the loss.
@@ -110,40 +111,6 @@ static double calculate_loss(void *context) {
 }
 
 /**
- * A gradient, and what it is of.
- */
-struct gradient_check {
-
-  /**
-   * What the gradient is of.
-   *
-   * @var const char *name.
-   */
-  const char *name;
-
-  /**
-   * The numbers that it is of. Each one is moved and put back.
-   *
-   * @var double *values.
-   */
-  double *values;
-
-  /**
-   * The gradient.
-   *
-   * @var const double *gradient.
-   */
-  const double *gradient;
-
-  /**
-   * How many numbers there are, at most MOST_VALUES.
-   *
-   * @var size_t count.
-   */
-  size_t count;
-};
-
-/**
  * Check the three gradients of some rows.
  *
  * @param struct loss_case *test
@@ -161,22 +128,18 @@ static int check_gradients(struct loss_case *test, const char *rows_name) {
   if (!are_taken) {
     return unit_test_report("both passes", 0, rows_name);
   }
-  struct layer_norm_arrays arrays = find_arrays(test->layer_norm);
-  const struct gradient_check checks[] = {
-    {"input", test->input, results.d_input, test->row_count * FEATURES},
-    {"gain", arrays.gain, results.d_gain, FEATURES},
-    {"shift", arrays.shift, results.d_shift, FEATURES},
-  };
-  int failure_count = 0;
-  for (size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++) {
-    double slopes[MOST_VALUES] = {0.0};
-    int slope_status = unit_test_measure_slopes(checks[i].values, checks[i].count, STEP, calculate_loss, test, slopes);
-    char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "%s, the gradient of the %s", rows_name, checks[i].name); // The room is enough for each name.
-    failure_count += unit_test_report(name, slope_status == 0, "the loss has a slope for each number");
-    failure_count += unit_test_array(name, checks[i].gradient, slopes, checks[i].count, TOLERANCE);
-  }
-  return failure_count;
+
+  // The layer lists its two parameters, and the input is one block more.
+  size_t input_count = test->row_count * FEATURES;
+  struct parameter_block blocks[BLOCK_COUNT] = {{.name = "input", .values = test->input, .gradient = results.d_input, .count = input_count}};
+  size_t listed_count = layer_norm_list_parameters(test->layer_norm, &blocks[1], BLOCK_COUNT - 1);
+  const struct gradient_check_loss loss = {.calculate = calculate_loss, .context = test, .formula = GRADIENT_CHECK_FOUR_LOSSES, .step = STEP, .error_limit = ERROR_LIMIT};
+  struct gradient_check_result result;
+  enum gradient_check_status status = gradient_check_list(blocks, BLOCK_COUNT, &loss, &result);
+  const char *sentence = gradient_check_status_text(status);
+  bool is_complete = (listed_count == BLOCK_COUNT - 1 && result.value_count == input_count + (2 * FEATURES));
+  int failure_count = unit_test_report(rows_name, is_complete, "the input, the gain and the shift are compared, each number of them");
+  return failure_count + unit_test_report(rows_name, status == GRADIENT_CHECK_OK, sentence);
 }
 
 /** {@inheritdoc} */
