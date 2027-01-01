@@ -83,7 +83,8 @@ d_input_i = r * (dx_hat_i - mean(dx_hat) - x_hat_i * mean(dx_hat * x_hat))
 
 The code doesn't calculate `x_i - mean` in one step, because the mean is rounded. For a row far from
 0, this rounding can be as large as the differences between its values. With `m` for the rounded
-mean, [`src/statistics.c`](../src/statistics.c) finds how far it is off:
+mean, `stats_measure_spread()` of libstats finds how far it is off, and
+[`src/statistics.h`](../src/statistics.h) takes both from there:
 
 ```text
 c = (1/N) * sum_i (x_i - m)

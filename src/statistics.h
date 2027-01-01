@@ -15,8 +15,7 @@
 
 /**
  * @file statistics.h
- * @brief The mean and the standard deviation of a row, and its normalized values, which both
- *   passes need.
+ * @brief What a row is normalized with, and its normalized values, which both passes need.
  *
  * These functions belong to the library alone: the caller has checked the pointers.
  */
@@ -24,7 +23,10 @@
 #ifndef STATISTICS_H
 #define STATISTICS_H
 
+#include <math.h>
 #include <stddef.h>
+#include <stats_spread.h>
+#include "../include/layernorm.h"
 
 /**
  * What a row is normalized with.
@@ -55,13 +57,9 @@ struct row_statistics {
 };
 
 /**
- * Find the statistics of a row.
- *
- * Formula: mean = (1/N) * sum_i x_i
- * Formula: correction = (1/N) * sum_i (x_i - mean)
- * Formula: variance = (1/N) * sum_i (x_i - mean)^2 - correction^2
- *
- * The correction would be 0 without rounding. With it, a row far from 0 keeps its digits.
+ * Find what a row is normalized with. The mean and the variance are those of libstats, which calls
+ * the rest of the rounded mean its correction. With it, a row far from 0 keeps its digits. All
+ * three numbers are NaN when the variance is no finite number.
  *
  * @param const double *values
  *   The values of the row.
@@ -74,7 +72,13 @@ struct row_statistics {
  * @see https://arxiv.org/abs/1607.06450
  *   Ba, Kiros and Hinton, 2016, formula 16.
  */
-struct row_statistics layer_norm_internal_find_statistics(const double *values, size_t count);
+static inline struct row_statistics layer_norm_internal_find_statistics(const double *values, size_t count) {
+  struct stats_spread spread = stats_measure_spread(values, count);
+
+  // The paper adds nothing to the variance. Without it, a row of equal values divides by 0.
+  double deviation = sqrt(spread.population_variance + LAYER_NORM_EPSILON);
+  return (struct row_statistics){.mean = spread.mean, .correction = spread.mean_correction, .reciprocal_deviation = 1.0 / deviation};
+}
 
 /**
  * Normalize one value of a row.

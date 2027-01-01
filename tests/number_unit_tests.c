@@ -104,7 +104,8 @@ static int check_far_row(struct layer_norm *layer_norm, double distance) {
 }
 
 /**
- * Check rows of equal values, also of large ones, whose mean is rounded:
+ * Check rows of equal values, also of large ones, whose mean is rounded or whose sum is
+ * above DBL_MAX:
  * the output is the shift, and the gradients are those of a row of zeros.
  *
  * @param struct layer_norm *layer_norm
@@ -114,7 +115,7 @@ static int check_far_row(struct layer_norm *layer_norm, double distance) {
  *   How many checks failed.
  */
 static int check_equal_values(struct layer_norm *layer_norm) {
-  static const double values[] = {0.0, 0.1, -3.3, 1e15 + 0.3, 1.1e100, -1e149};
+  static const double values[] = {0.0, 0.1, -3.3, 1e15 + 0.3, 1.1e100, -1e149, 1.1e300, -DBL_MAX};
   static const double zeros[FEATURES] = {0.0};
   struct pass_results row_of_zeros = {.output = {0.0}};
   int failure_count = 0;
@@ -142,42 +143,51 @@ static int check_equal_values(struct layer_norm *layer_norm) {
 }
 
 /**
- * A very long row of equal values, for which the rounding brings the calculated variance far
- * below 0: that of the squares is larger than the variance itself.
+ * A very long row of equal values. When each step is rounded, their variance is 1e201 and not 0,
+ * and the gradient of the input would be nearly 0.
  */
-#define LONG_ROW_FEATURES 543960
-#define LONG_ROW_VALUE 0x1.f68a50d33f954p+100
+#define LONG_ROW_FEATURES 1187068
+#define LONG_ROW_VALUE 0x1.d2dfd6b781044p+387
 
 /**
- * Check this row: each value of the output is the shift, which is 0 in a new LayerNorm.
+ * Check this row: each value of the output is the shift, which is 0 in a new LayerNorm. With a
+ * gradient of 1 for the first output, that of the first input is a little less than
+ * 1 / sqrt(LAYER_NORM_EPSILON), which is 316.2.
  *
  * @return int
  *   How many checks failed.
  */
 static int check_long_row(void) {
   struct layer_norm *long_layer_norm = NULL;
-  enum layer_norm_status create_status = layer_norm_create(LONG_ROW_FEATURES, &long_layer_norm);
-  double *values = allocator_allocate(LONG_ROW_FEATURES, sizeof(*values));
-  double *output = allocator_allocate(LONG_ROW_FEATURES, sizeof(*output));
-  if (create_status != LAYER_NORM_OK || values == NULL || output == NULL) {
+  enum layer_norm_status status = layer_norm_create(LONG_ROW_FEATURES, &long_layer_norm);
+  double *arrays = allocator_allocate(LONG_ROW_FEATURES, 3 * sizeof(*arrays));
+  if (status != LAYER_NORM_OK || arrays == NULL) {
     layer_norm_destroy(&long_layer_norm);
-    allocator_free(values);
-    allocator_free(output);
+    allocator_free(arrays);
     return unit_test_report("the long row", 0, "has the memory that it needs");
   }
+  double *values = arrays;
+  double *output = &arrays[LONG_ROW_FEATURES];
+  double *d_input = &output[LONG_ROW_FEATURES];
   for (size_t i = 0; i < LONG_ROW_FEATURES; i++) {
     values[i] = LONG_ROW_VALUE;
   }
-  const struct layer_norm_forward_pass pass = {.input = values, .output = output, .row_count = 1};
-  enum layer_norm_status status = layer_norm_forward(long_layer_norm, &pass);
+  const struct layer_norm_forward_pass forward = {.input = values, .output = output, .row_count = 1};
+  status = layer_norm_forward(long_layer_norm, &forward);
   size_t zero_count = 0;
   for (size_t i = 0; i < LONG_ROW_FEATURES; i++) {
     zero_count += (output[i] == 0.0) ? 1 : 0;
   }
+  int failure_count = unit_test_report("a million equal values", status == LAYER_NORM_OK && zero_count == LONG_ROW_FEATURES, "become zeros");
+
+  // The zeros of the output are the gradient that the backward pass gets, with a 1 at the start.
+  output[0] = 1.0;
+  const struct layer_norm_backward_pass backward = {.input = values, .d_output = output, .d_input = d_input, .row_count = 1};
+  status = layer_norm_backward(long_layer_norm, &backward);
+  failure_count += unit_test_report("a million equal values", status == LAYER_NORM_OK && d_input[0] > 316.2 && d_input[0] < 316.3, "have the gradient of a row of zeros");
   layer_norm_destroy(&long_layer_norm);
-  allocator_free(values);
-  allocator_free(output);
-  return unit_test_report("half a million equal values", status == LAYER_NORM_OK && zero_count == LONG_ROW_FEATURES, "become zeros");
+  allocator_free(arrays);
+  return failure_count;
 }
 
 /**
@@ -211,7 +221,6 @@ static const struct special_row special_rows[] = {
   {"both infinities", {1.0, INFINITY, 2.0, -INFINITY, 3.0, 4.0, 5.0}},
   {"a sum above DBL_MAX", {DBL_MAX, DBL_MAX, 1.0, 2.0, 3.0, 4.0, 5.0}},
   {"squares above DBL_MAX", {1e200, -1e200, 1.0, 2.0, 3.0, 4.0, 5.0}},
-  {"equal values whose rounded mean has squares above DBL_MAX", {1.1e300, 1.1e300, 1.1e300, 1.1e300, 1.1e300, 1.1e300, 1.1e300}},
 };
 
 /**

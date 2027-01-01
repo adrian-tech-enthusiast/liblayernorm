@@ -41,8 +41,8 @@
  *
  * The forward pass is formulas 15 and 16 of Ba, Kiros and Hinton, with a small number added under
  * the square root. A transformer uses it as section 3.1 of Vaswani et al. says. The mean and the
- * variance are calculated with the corrected two-pass algorithm of Chan, Golub and LeVeque: so a
- * row whose values are far from 0 and close to each other keeps its digits.
+ * variance come from libstats, with the corrected two-pass algorithm of Chan, Golub and LeVeque: so
+ * a row whose values are far from 0 and close to each other keeps its digits.
  *
  * A row whose variance is no finite number gives NaN: for each number of its output, and for the
  * gradients of its input and of the gain. The status is LAYER_NORM_OK. It happens when a value of
@@ -94,9 +94,7 @@ struct layer_norm;
  * It keeps the divisor sqrt(variance + epsilon) away from 0. The value is compiled into the
  * library: a program that defines another one changes nothing.
  *
- * A row of equal numbers is normalized to 0, so its output is the shift. That holds for up to 90
- * million features, and for numbers between -1e149 and 1e149. In a longer row the rounding can
- * leave a rest: 500,000,003 times 1e12 + 0.1 give -0.012 before the gain.
+ * A row of equal numbers is normalized to exactly 0, so its output is the shift.
  */
 #define LAYER_NORM_EPSILON 1e-5
 
