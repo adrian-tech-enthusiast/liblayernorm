@@ -58,16 +58,16 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.0.0) or later | gives the memory, lets your program replace where it comes from, and tells whether two arrays share memory |
-| [libparameter](https://github.com/adrian-tech-enthusiast/libparameter#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/libparameter/releases/tag/v1.0.0) or later | makes the list of the parameters, and has the functions for it |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.3.0) or later | gives the memory, lets your program replace where it comes from, and tells whether two arrays share memory |
+| [libparameter](https://github.com/adrian-tech-enthusiast/libparameter#installation) | [1.0.3](https://github.com/adrian-tech-enthusiast/libparameter/releases/tag/v1.0.3) or later | makes the list of the parameters, and has the functions for it |
 
 The build also needs a header of each of these. `.github/build.sh` fetches them. A program that uses
 liblayernorm doesn't need them:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.0.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.0.0) or later | has the loops over arrays of numbers |
-| [libstats](https://github.com/adrian-tech-enthusiast/libstats#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/libstats/releases/tag/v3.0.0) or later | has the mean and the variance of a row |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.1](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.1) or later | has the loops over arrays of numbers |
+| [libstats](https://github.com/adrian-tech-enthusiast/libstats#installation) | [3.1.1](https://github.com/adrian-tech-enthusiast/libstats/releases/tag/v3.1.1) or later | has the mean and the variance of a row |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest), and
 `.github/build.sh` fetches it.
@@ -76,12 +76,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/liblayernorm/releases). These commands
-install version 4.0.0:
+install version 4.0.1:
 
 1. Download the library and its two headers:
 
    ```bash
-   VERSION=v4.0.0
+   VERSION=v4.0.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/liblayernorm/releases/download/$VERSION/liblayernorm.so.4 -o /usr/local/lib/liblayernorm.so.4
    sudo ln -sf liblayernorm.so.4 /usr/local/lib/liblayernorm.so
    for header in layernorm layernorm_status_codes; do
