@@ -42,7 +42,7 @@ enum layer_norm_status {
   LAYER_NORM_BAD_ARGUMENT = 1,
 
   /**
-   * There is no memory for the LayerNorm.
+   * There is not enough memory.
    */
   LAYER_NORM_NO_MEMORY = 2,
 
