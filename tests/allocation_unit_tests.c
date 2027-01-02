@@ -20,7 +20,9 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <allocator_counter.h>
+#include <allocator_counter_failures.h>
 #include <test.h>
 #include "../include/layernorm.h"
 #include "allocation_unit_tests.h"
@@ -105,9 +107,28 @@ static size_t check_job(const char *subject, allocator_job_function job) {
   return unit_test_report(subject, result.text, result.is_right);
 }
 
+/**
+ * Create the largest LayerNorm that can exist. Nobody has the memory for it, so the first request
+ * fails here: it is not too large, and there is no memory.
+ *
+ * @return size_t
+ *   How many checks failed.
+ */
+static size_t check_largest_layer_norm(void) {
+  struct allocator_counter *counter = allocator_counter_of_program();
+  struct layer_norm *layer_norm = NULL;
+  allocator_counter_fail_once(counter, 1);
+  enum layer_norm_status status = layer_norm_create((size_t)PTRDIFF_MAX / sizeof(double), &layer_norm);
+  allocator_counter_fail_none(counter);
+  size_t failure_count = unit_test_report("layer_norm_create()", "the most features that an array can have", status == LAYER_NORM_NO_MEMORY && layer_norm == NULL);
+  layer_norm_destroy(&layer_norm);
+  return failure_count;
+}
+
 /** {@inheritdoc} */
 size_t run_allocation_unit_tests(void) {
   size_t failure_count = check_job("layer_norm_create()", create_layer_norm);
   failure_count += check_job("layer_norm_create() and all passes", run_passes);
+  failure_count += check_largest_layer_norm();
   return failure_count;
 }

@@ -30,7 +30,7 @@ const char* layer_norm_status_text(enum layer_norm_status status) {
     case LAYER_NORM_NO_MEMORY:
       return "There is not enough memory.";
     case LAYER_NORM_TOO_LARGE:
-      return "An array with so many numbers is too large.";
+      return "A count is too large: no array can have so many numbers.";
     default:
       return "This number is no status of liblayernorm.";
   }

@@ -47,7 +47,8 @@ enum layer_norm_status {
   LAYER_NORM_NO_MEMORY = 2,
 
   /**
-   * A size_t can't hold the size of an array with so many numbers.
+   * No array can have so many numbers: it has PTRDIFF_MAX bytes at most. A count that went below 0
+   * is one of these.
    */
   LAYER_NORM_TOO_LARGE = 3,
 };

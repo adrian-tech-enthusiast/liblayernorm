@@ -40,11 +40,11 @@ static size_t check_refused_features(void) {
   enum layer_norm_status status = layer_norm_create(0, &layer_norm);
   size_t failure_count = unit_test_report("layer_norm_create() refuses", "no features", status == LAYER_NORM_BAD_ARGUMENT && layer_norm == NULL);
   layer_norm = other;
-  status = layer_norm_create((SIZE_MAX / sizeof(double)) + 1, &layer_norm);
+  status = layer_norm_create(((size_t)PTRDIFF_MAX / sizeof(double)) + 1, &layer_norm);
   failure_count += unit_test_report("layer_norm_create() refuses", "one feature more than an array can have", status == LAYER_NORM_TOO_LARGE && layer_norm == NULL);
   layer_norm = other;
-  status = layer_norm_create(SIZE_MAX, &layer_norm);
-  failure_count += unit_test_report("layer_norm_create() refuses", "the largest number", status == LAYER_NORM_TOO_LARGE && layer_norm == NULL);
+  status = layer_norm_create((size_t)(3 - 4), &layer_norm);
+  failure_count += unit_test_report("layer_norm_create() refuses", "a number of features that went below 0", status == LAYER_NORM_TOO_LARGE && layer_norm == NULL);
   status = layer_norm_create(1, NULL);
   failure_count += unit_test_report("layer_norm_create() refuses", "no place for the LayerNorm", status == LAYER_NORM_BAD_ARGUMENT);
   layer_norm_destroy(&other);
@@ -139,9 +139,9 @@ static size_t check_const_layer_norm(void) {
 size_t run_creation_unit_tests(void) {
   size_t failure_count = check_refused_features();
   failure_count += check_destroyed_layer_norm();
-  failure_count += check_new_layer_norm(1, 2305843009213693951U);
-  failure_count += check_new_layer_norm(3, 768614336404564650U);
-  failure_count += check_new_layer_norm(5, 461168601842738790U);
+  failure_count += check_new_layer_norm(1, 1152921504606846975U);
+  failure_count += check_new_layer_norm(3, 384307168202282325U);
+  failure_count += check_new_layer_norm(5, 230584300921369395U);
   failure_count += check_const_layer_norm();
   return failure_count;
 }
