@@ -23,6 +23,7 @@
 #include <stdint.h>
 #include <allocator.h>
 #include <allocator_arrays.h>
+#include <allocator_size.h>
 #include <num.h>
 #include <parameter.h>
 #include "../include/layernorm.h"
@@ -35,9 +36,10 @@
 _Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "liblayernorm needs the usual double of 64 bits (IEEE 754): its results depend on how that rounds");
 
 /**
- * The most numbers that an array can have.
+ * The most numbers that an array can have. Each pass asks for its rows, so their limit is
+ * calculated once, when the LayerNorm is made.
  */
-#define MOST_VALUES (SIZE_MAX / sizeof(double))
+#define MOST_VALUES ((size_t)PTRDIFF_MAX / sizeof(double))
 
 /**
  * How many arrays a LayerNorm has.
@@ -118,7 +120,7 @@ enum layer_norm_status layer_norm_create(size_t features, struct layer_norm **la
   if (features == 0) {
     return LAYER_NORM_BAD_ARGUMENT;
   }
-  if (features > MOST_VALUES) {
+  if (!allocator_is_possible(features, sizeof(double))) {
     return LAYER_NORM_TOO_LARGE;
   }
   struct layer_norm *layer_norm = get_memory(features);

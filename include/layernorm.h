@@ -117,7 +117,8 @@ enum layer_norm_status layer_norm_create(size_t features, struct layer_norm **la
  * Free a LayerNorm, and set the pointer of the program to NULL.
  *
  * @param struct layer_norm **layer_norm
- *   The address of the pointer. NULL is no mistake, and neither is a pointer that is NULL.
+ *   The address of the pointer. NULL is allowed, and so is a pointer that is NULL: nothing happens
+ *   then.
  */
 void layer_norm_destroy(struct layer_norm **layer_norm);
 
