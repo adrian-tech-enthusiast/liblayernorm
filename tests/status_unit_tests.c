@@ -54,12 +54,12 @@ struct status_test {
  * Every status, and the numbers right before and behind them, which are none.
  */
 static const struct status_test status_tests[] = {
-  {"the sentence for LAYER_NORM_OK", LAYER_NORM_OK, "It is done."},
-  {"the sentence for LAYER_NORM_BAD_ARGUMENT", LAYER_NORM_BAD_ARGUMENT, "A pointer is NULL, a count is 0, or two arrays share memory."},
-  {"the sentence for LAYER_NORM_NO_MEMORY", LAYER_NORM_NO_MEMORY, "There is no memory for the LayerNorm."},
+  {"the sentence for LAYER_NORM_OK", LAYER_NORM_OK, "It worked."},
+  {"the sentence for LAYER_NORM_BAD_ARGUMENT", LAYER_NORM_BAD_ARGUMENT, "The call is wrong: a pointer is NULL, a count is 0, or two arrays share memory."},
+  {"the sentence for LAYER_NORM_NO_MEMORY", LAYER_NORM_NO_MEMORY, "There is not enough memory."},
   {"the sentence for LAYER_NORM_TOO_LARGE", LAYER_NORM_TOO_LARGE, "An array with so many numbers is too large."},
-  {"the sentence for the number behind them", (enum layer_norm_status)(LAYER_NORM_TOO_LARGE + 1), "This isn't a status of liblayernorm."},
-  {"the sentence for the number before them", (enum layer_norm_status)-1, "This isn't a status of liblayernorm."},
+  {"the sentence for the number behind them", (enum layer_norm_status)(LAYER_NORM_TOO_LARGE + 1), "This number is no status of liblayernorm."},
+  {"the sentence for the number before them", (enum layer_norm_status)-1, "This number is no status of liblayernorm."},
 };
 
 /** {@inheritdoc} */

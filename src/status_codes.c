@@ -24,14 +24,14 @@
 const char* layer_norm_status_text(enum layer_norm_status status) {
   switch (status) {
     case LAYER_NORM_OK:
-      return "It is done.";
+      return "It worked.";
     case LAYER_NORM_BAD_ARGUMENT:
-      return "A pointer is NULL, a count is 0, or two arrays share memory.";
+      return "The call is wrong: a pointer is NULL, a count is 0, or two arrays share memory.";
     case LAYER_NORM_NO_MEMORY:
-      return "There is no memory for the LayerNorm.";
+      return "There is not enough memory.";
     case LAYER_NORM_TOO_LARGE:
       return "An array with so many numbers is too large.";
     default:
-      return "This isn't a status of liblayernorm.";
+      return "This number is no status of liblayernorm.";
   }
 }
