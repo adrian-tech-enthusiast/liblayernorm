@@ -296,7 +296,7 @@ The structs give each array its name:
 | `LAYER_NORM_OK` | it is done |
 | `LAYER_NORM_BAD_ARGUMENT` | a pointer is `NULL`, a count is 0, or an array that is written shares memory with another one of the call or of the LayerNorm |
 | `LAYER_NORM_NO_MEMORY` | there is no memory for a new LayerNorm |
-| `LAYER_NORM_TOO_LARGE` | no array can have so many numbers |
+| `LAYER_NORM_TOO_LARGE` | a count is too large, such as one that went below 0: no array can have so many numbers |
 
 The output of the forward pass can't be the array of the input: the input would be gone, and the
 backward pass needs it.
